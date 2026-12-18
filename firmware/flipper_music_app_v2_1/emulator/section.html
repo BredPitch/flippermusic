@@ -1,0 +1,63 @@
+  <section class="emu card" id="emu" aria-label="App 2.1 Emulator">
+    <div class="emutop">
+      <div>
+        <h2>App 2.1 · echter App-Code</h2>
+        <p class="emulead">Hier läuft der Quelltext der Flipper-App 2.1 selbst (main.c, audio_engine.c, shield.c, chaos.c), unverändert nach WebAssembly übersetzt. Nachgebildet sind nur Flipper-Tasten, Display, Potis, Taster, LED, Vibration und die Funk- und Infrarot-Empfänger.</p>
+      </div>
+      <div class="start">
+        <button class="btn primary" id="emuPower">Flipper einschalten</button>
+        <label class="inl" for="emuVol">Lautstärke <input type="range" id="emuVol" min="0" max="100" value="60"></label>
+      </div>
+    </div>
+
+    <div class="emugrid">
+      <div class="dev" id="emuDev">
+        <div class="devscreen">
+          <canvas id="emuLcd" width="128" height="64" aria-label="Flipper-Display der App"></canvas>
+          <span class="rgb" id="emuRgb" title="RGB-LED des Flipper"></span>
+        </div>
+        <div class="devkeys">
+          <div class="dpad" role="group" aria-label="Flipper-Tasten">
+            <button class="dk up" data-key="0" aria-label="Oben">▲</button>
+            <button class="dk left" data-key="3" aria-label="Links">◀</button>
+            <button class="dk ok" data-key="4" aria-label="OK">OK</button>
+            <button class="dk right" data-key="2" aria-label="Rechts">▶</button>
+            <button class="dk down" data-key="1" aria-label="Unten">▼</button>
+          </div>
+          <button class="dk back" data-key="5" aria-label="Zurück">↩</button>
+        </div>
+        <p class="devhint">Pfeiltasten, Enter = OK, Rücktaste = Back. Halten zählt wie am Flipper: ab 300 ms „lang“.</p>
+      </div>
+
+      <div class="emuside">
+        <section class="shield" aria-label="Music Studio Shield Rev 2.4">
+          <div class="title"><span>MUSIC STUDIO SHIELD R2.4</span>
+            <span class="leds"><span class="led pwr" id="emuLedPwr"><i></i>PWR</span><span class="led rec" id="emuLedRec"><i></i>REC</span></span></div>
+          <div class="knobs" id="emuKnobs"></div>
+          <div class="keys four">
+            <div class="tact"><button id="eb0" title="Leertaste">PLAY</button><span class="klabel">SW1 · PB3</span></div>
+            <div class="tact"><button id="eb1" class="red" title="Taste R">REC</button><span class="klabel">SW2 · PB2</span></div>
+            <div class="tact"><button id="eb2" title="Umschalttaste">SHIFT</button><span class="klabel">SW3 · PC3</span></div>
+            <div class="tact"><button id="eb3" class="yellow" title="Taste C">CHAOS</button><span class="klabel">SW4 · PB7</span></div>
+          </div>
+        </section>
+
+        <div class="chaossrc" aria-label="Signale für den Chaos-Modus">
+          <h2>Signale aus der Umgebung</h2>
+          <div class="srcrow">
+            <button class="btn" id="emuIr" title="Taste I halten">Fernbedienung halten</button>
+            <span class="hint">NEC-Fernbedienung vor dem IR-Fenster: erster Rahmen, dann Wiederholcode alle 108 ms</span>
+          </div>
+          <div class="srcrow">
+            <button class="btn" id="emuTx" title="Taste F halten">Funkklingel halten</button>
+            <span class="hint">433,92-MHz-Sender in der Nähe, 24-Bit-OOK-Code</span>
+          </div>
+          <div class="srcrow">
+            <label class="inl" for="emuNoise">Funkrauschen <input type="range" id="emuNoise" min="0" max="6000" step="100" value="2000"><span class="tabnum" id="emuNoiseV">2000</span>/s</label>
+          </div>
+          <p class="hint">Wirkt nur, wenn in der App Chaos an ist (CHAOS-Taster oder Seite CHAOS). Gerade: <b id="emuStat">aus</b></p>
+        </div>
+      </div>
+    </div>
+    <p class="hint emufoot">So bedienst du die App: Back kurz wechselt die Seite (DRUMS → SYNTH → SOUND → CHAOS), OK lang startet und stoppt. Ton: 8-Bit-PWM mit 15.625 Abtastwerten pro Sekunde, danach der Tiefpass 7,9 kHz des Shields. Bei „Ausgabe: Flipper“ ist der kleine interne Lautsprecher als Bandpass angenähert (Annahme). Nicht nachgebildet: genaue CPU-Last und echtes Timing des Flipper.</p>
+  </section>

@@ -1,0 +1,28 @@
+PRUEFBERICHT Theremin Add-on Rev 1.0 (Platzierung + Routing)
+Board 70.0 x 38.0 mm
+
+[OK]  J1 Pin 1 auf gleicher x-Position wie J3 Pin 1 des Shields Rev 2.5  (x = 28.65 mm)
+[OK]  J1 Buchsenfront buendig mit der Steckkante  (Front y = 38.00 mm, Kante 38 mm)
+[OK]  Steckstift-Eintauchtiefe <= Buchsentiefe (Platinen Kante an Kante)  (6 mm Stift in ca. 8,5 mm Buchse)
+[OK]  Platinenbreite = Shieldbreite (Kanten buendig = nicht versetzt gesteckt)  (70 mm)
+[OK]  Netz an J1 = Netz an Shield-J3 (1 3V3, 2 GND, 3 FRQ/PA14, 4 SEL/PA13, 5 n.c./PB6, 6 GND)
+[OK]  Antennen-Bereiche ohne GND-Flaeche und ohne GND-Pads  (2 Sperrflaechen)
+[OK]  Alle Pads >= 0.3 mm innerhalb des Boards  (72 Pads geprueft)
+[OK]  Alle Bauteil-Courtyards innerhalb des Boards
+[OK]  Keine Courtyard-Ueberlappungen
+[OK]  Pad-zu-Pad >= 0.5 mm (Bauteil zu Bauteil)
+[OK]  Pad-zu-Pad >= 0.4 mm (im Bauteil)
+[OK]  Bohrungen: Randabstand, Freiflaeche D4,6 (Abstandsbolzen Schluesselweite 4 mm), Pads >= 0,5 mm
+[OK]  Bestueckungsdruck: Texte >= 1,2 mm, Linien 0,2 mm, >= 0,25 mm Abstand zu Pads, nicht ueber Bauteilen  (37 Texte, 154 Linien)
+[OK]  Polaritaetsmarken vorhanden (Elko +, LED K, IC Kerbe/Pin 1, Header 1/8/9/18)  (C3, U1, U2, J1, JP1)
+[OK]  Jedes Netz hat >= 2 Pads (keine toten Netze)
+[OK]  Kein 5V-Netz auf der Platine (nur 3,3 V vom Shield)
+[OK]  Routing: Abstand Bahn-Bahn >= 0,25 mm, Bahn/Via-Pad >= 0,5 mm (exakte Geometrie, beide Lagen)  (alle Paare geprueft)
+[OK]  Routing: Kupfer-Randabstand >= 0,3 mm
+[OK]  Routing: Bohrung-Kupfer >= 0,25 / Bohrung-Bohrung >= 0,25 mm  (11 Vias 0,8/0,4)
+[OK]  Routing: alle 17 Signal-/Versorgungsnetze vollstaendig verbunden  (keine offenen Verbindungen)
+[OK]  Routing: GND-Flaeche (B.Cu, 0,5 mm Abstand) erreicht alle GND-Pads und -Vias  (zusammenhaengend)
+[OK]  Routing: Bahnbreiten 0.3-0,8 mm (Signal 0,3 / 3V3, VDD 0,4)
+[OK]  Routing: 108 Segmente, davon 16 auf B.Cu, 11 Vias  (Gesamtlaenge 501 mm)
+
+Keine Verstoesse.

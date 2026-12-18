@@ -1,0 +1,195 @@
+/**
+ * Music Studio fuer Flipper Zero - Drum Machine + Synthesizer
+ * Version 2.1: eigene Klangerzeugung (Sample-Synthese) mit PWM-Ausgabe + Chaos-Modus
+ *   - Shield Rev 2.3/2.4: PA7 (TIM1, Header-Pin 2) -> RC-Filter -> LM386 -> Lautsprecher
+ *   - ohne Shield:    interner Flipper-Lautsprecher (TIM16, PB8)
+ */
+#pragma once
+
+#include <furi.h>
+#include <furi_hal.h>
+#include <gui/gui.h>
+#include <input/input.h>
+
+/* ------------------------------------------------------------------ Audio */
+#define MS_SAMPLE_RATE  15625u /* 250 kHz PWM-Traeger / 16 (Repetition Counter) */
+#define MS_PWM_FREQ     250000u /* 64 MHz / 256 -> 8 Bit Aufloesung */
+#define MS_PWM_REPEAT   16u
+#define MS_RB_SIZE      256u /* Ringpuffer (Zweierpotenz), 16 ms Latenz */
+#define MS_BLOCK        64u
+#define MS_DRUM_VOICES  6
+#define MS_SYNTH_VOICES 4
+
+/* ------------------------------------------------------------------ Sequencer */
+#define MS_STEPS     16
+#define MS_TRACKS    5 /* Kick, Snare, HiHat, Clap, Synth */
+#define MS_TRACK_SYN 4
+#define MS_NO_NOTE   0xFF
+#define MS_BPM_MIN   60
+#define MS_BPM_MAX   240
+
+typedef enum {
+    MsOutputShield = 0, /* PA7 -> Music Studio Shield */
+    MsOutputInternal, /* eingebauter Lautsprecher */
+} MsOutput;
+
+typedef enum {
+    MsWaveSine = 0,
+    MsWaveSquare,
+    MsWaveSaw,
+    MsWaveTriangle,
+    MsWaveCount,
+} MsWave;
+
+/* Funk-Pulse: der Empfangs-Interrupt (chaos.c) schreibt, der Render-Thread liest.
+ * Eintrag: Bit 31 = Pegel, Bits 0..30 = Dauer in us. */
+#define MS_RF_RING 512u
+typedef struct {
+    volatile uint32_t w;
+    volatile uint32_t r;
+    uint32_t buf[MS_RF_RING];
+} MsRfRing;
+
+/* Zuletzt erkanntes Chaos-Signal (Anzeige) */
+typedef enum {
+    MsSigNone = 0,
+    MsSigIr, /* IR-Protokoll erkannt: proto/addr/cmd gueltig */
+    MsSigIrRaw, /* IR, Protokoll unbekannt: code = Fingerabdruck */
+    MsSigRf, /* 433 MHz: code = Fingerabdruck */
+} MsSigSource;
+
+/* Parameter, die UI/Potis schreiben und die Audio-Engine liest (je ein Wert pro Feld, keine Sperre noetig). */
+typedef struct {
+    volatile uint8_t filter; /* 0..127 */
+    volatile uint8_t resonance; /* 0..127 */
+    volatile uint8_t attack; /* 0..127 */
+    volatile uint8_t release; /* 0..127 */
+    volatile uint8_t decay; /* 0..127 */
+    volatile uint8_t sustain; /* 0..127 */
+    volatile uint8_t volume; /* 0..127 */
+    volatile uint8_t wave; /* MsWave */
+    volatile uint8_t bpm;
+    /* Chaos-Modus (App 2.1) */
+    volatile bool chaos_on; /* Hauptschalter (CHAOS-Taster) */
+    volatile bool chaos_ir; /* Infrarot-Empfaenger hoerbar + Trigger */
+    volatile bool chaos_rf; /* Sub-GHz-Empfang 433,92 MHz hoerbar + Filtermodulation */
+    volatile bool chaos_random; /* Pattern veraendert sich jeden Takt */
+    volatile bool chaos_vibro; /* Vibrationsmotor auf Kick */
+    volatile bool chaos_led; /* RGB-LED im Takt */
+    volatile uint8_t chaos_depth; /* 0..127 Mischanteil der Rohsignale */
+    /* von chaos.c geschrieben, von der Audio-Engine gelesen */
+    volatile bool ir_ready; /* IR-Pin als Eingang eingerichtet */
+    volatile bool rf_level; /* aktueller Pegel des Funkempfaengers */
+    volatile uint32_t rf_edges; /* Flankenzaehler Funk */
+    MsRfRing rf; /* Pulsdauern fuer den Fingerabdruck */
+    /* von der Audio-Engine geschrieben: zuletzt erkanntes Signal (sig_seq zaehlt hoch) */
+    volatile uint32_t sig_seq;
+    volatile uint8_t sig_src; /* MsSigSource */
+    volatile uint8_t sig_proto;
+    volatile uint32_t sig_addr;
+    volatile uint32_t sig_cmd; /* bei IrRaw/Rf: Fingerabdruck */
+    /* von der Audio-Engine geschrieben, fuer die Anzeige (0..100) */
+    volatile uint8_t meter_ir;
+    volatile uint8_t meter_rf;
+    /* Sound-Design (App 2.2) */
+    volatile int8_t tune[MS_TRACKS - 1]; /* Halbtoene -12..+12 je Drum-Spur */
+    volatile uint8_t ddecay[MS_TRACKS - 1]; /* Ausklingen je Drum-Spur 0..127, 64 = normal */
+    volatile uint8_t swing; /* 0..127: ungerade Sechzehntel spaeter */
+    volatile uint8_t glide; /* 0..127: Portamento des Synths */
+    volatile uint8_t envmod; /* 0..127: Synth-Huellkurve oeffnet das Filter */
+    volatile uint8_t drive; /* 0..127: Uebersteuerung */
+    volatile uint8_t crush; /* 0..127: weniger Bits und Abtastrate */
+    volatile uint8_t dly_time; /* 0 = aus, 1..4 = 1/16, 1/8, 3/16, 1/4 */
+    volatile uint8_t dly_fb; /* 0..127 Rueckkopplung */
+    volatile uint8_t dly_mix; /* 0..127 Anteil */
+    /* Samples je Drum-Spur: 8 Bit, MS_SAMPLE_RATE. smp_len = 0: eingebauter Drum-Klang */
+    const int8_t* volatile smp[MS_TRACKS - 1];
+    volatile uint32_t smp_len[MS_TRACKS - 1];
+} MsParams;
+
+#define MS_DLY_TIMES   5
+#define MS_SMP_MAX_LEN MS_SAMPLE_RATE /* hoechstens 1 s je Sample */
+#define MS_SMP_BUDGET  (40u * 1024u) /* Speicher fuer alle Samples zusammen */
+
+typedef struct {
+    volatile bool steps[MS_TRACKS - 1][MS_STEPS]; /* Drum-Spuren */
+    volatile uint8_t notes[MS_STEPS]; /* Synth-Spur: MIDI-Note oder MS_NO_NOTE */
+    /* Chaos-Zufall: Aenderungen liegen als Ueberlagerung ueber dem Pattern, das Original bleibt erhalten */
+    volatile bool flip[MS_TRACKS - 1][MS_STEPS]; /* Drum-Schritt umgedreht */
+    volatile uint8_t chaos_notes[MS_STEPS]; /* Ersatznote, MS_NO_NOTE = keine, MS_REST = Pause */
+} MsPattern;
+
+#define MS_REST 0xFE
+
+/* Schritt so, wie er gerade gespielt wird (mit Chaos-Ueberlagerung) */
+static inline bool ms_step_on(const MsPattern* pat, const MsParams* p, uint8_t t, uint8_t s) {
+    const bool on = pat->steps[t][s];
+    return (p->chaos_on && p->chaos_random) ? (on != pat->flip[t][s]) : on;
+}
+static inline uint8_t ms_step_note(const MsPattern* pat, const MsParams* p, uint8_t s) {
+    if(p->chaos_on && p->chaos_random && pat->chaos_notes[s] != MS_NO_NOTE)
+        return pat->chaos_notes[s] == MS_REST ? MS_NO_NOTE : pat->chaos_notes[s];
+    return pat->notes[s];
+}
+
+/* Ereignisse UI -> Audio-Engine */
+typedef enum {
+    MsEvNoteOn,
+    MsEvNoteOff,
+    MsEvDrum,
+    MsEvPlay,
+    MsEvStop,
+    MsEvDrumsOff, /* alle Drum-Stimmen sofort aus (vor dem Austausch eines Samples) */
+} MsEventType;
+
+typedef struct {
+    MsEventType type;
+    uint8_t a; /* Note bzw. Spur */
+    uint8_t b; /* Taste-ID bzw. Aufnahme-Flag */
+} MsEvent;
+
+typedef struct MsEngine MsEngine;
+
+/* chaos.c: Funkempfang (nur Empfang, nie Senden) */
+typedef struct MsChaos MsChaos;
+MsChaos* ms_chaos_alloc(MsParams* params);
+void ms_chaos_free(MsChaos* chaos);
+/* Startet/stoppt den Sub-GHz-Empfang je nach params->chaos_on && params->chaos_rf. Liefert false,
+ * wenn das Funkmodul die Frequenz nicht unterstuetzt. */
+bool ms_chaos_update_radio(MsChaos* chaos);
+bool ms_chaos_radio_running(MsChaos* chaos);
+/* Richtet den Infrarot-Empfaenger (PA0) als Eingang ein bzw. gibt ihn frei. false = IR gerade belegt. */
+bool ms_chaos_update_ir(MsChaos* chaos);
+
+/* audio_engine.c */
+MsEngine* ms_engine_alloc(MsParams* params, MsPattern* pattern);
+void ms_engine_free(MsEngine* engine);
+bool ms_engine_start(MsEngine* engine, MsOutput output);
+void ms_engine_stop(MsEngine* engine);
+void ms_engine_send(MsEngine* engine, MsEventType type, uint8_t a, uint8_t b);
+int8_t ms_engine_current_step(MsEngine* engine); /* -1 = gestoppt */
+bool ms_engine_is_playing(MsEngine* engine);
+uint32_t ms_engine_underruns(MsEngine* engine);
+int8_t ms_engine_record_step(MsEngine* engine); /* Aufnahme: auf welchen Schritt ein Anschlag jetzt faellt */
+/* Sample von der SD-Karte (WAV, PCM 8/16 Bit, mono/stereo, beliebige Rate) auf eine Drum-Spur laden.
+ * Gibt eine kurze Fehlermeldung zurueck oder NULL bei Erfolg. path NULL = Sample entfernen. */
+const char* ms_engine_load_sample(MsEngine* engine, uint8_t track, const char* path);
+
+/* shield.c */
+typedef struct {
+    bool play;
+    bool rec;
+    bool shift;
+    bool chaos; /* SW4 an PB7 (Rev 2.4) */
+} MsButtons;
+
+typedef struct MsShield MsShield;
+MsShield* ms_shield_alloc(void);
+void ms_shield_free(MsShield* shield);
+/* Liest Potis (0..127) und entprellte Taster. Gibt false zurueck, wenn das ADC gerade belegt ist. */
+bool ms_shield_poll(MsShield* shield, uint8_t pots[4], MsButtons* buttons);
+void ms_shield_set_rec_led(MsShield* shield, bool on);
+bool ms_shield_has_chaos_button(MsShield* shield); /* false: USART belegt (z. B. USB-UART-Bruecke) */
+bool ms_shield_present(MsShield* shield); /* Shield beim Start erkannt (Pull-ups der Taster) */
+bool ms_shield_enable_5v(MsShield* shield);
+bool ms_shield_disable_5v(MsShield* shield); /* schaltet nur ab, wenn die App die 5 V eingeschaltet hat; liefert den neuen Zustand */

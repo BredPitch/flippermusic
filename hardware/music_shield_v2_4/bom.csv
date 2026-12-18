@@ -1,0 +1,23 @@
+Anzahl;Referenzen;Wert;Footprint
+1;J1A;1x08 RA 2,54 Wuerth 61300811021;PinHeader_1x08_P2.54mm_Horizontal
+1;J1B;1x10 RA 2,54 Wuerth 61301011021;PinHeader_1x10_P2.54mm_Horizontal
+4;RV1 RV2 RV3 RV4;10k lin Alps RK09L1140A2U;Potentiometer_Alps_RK09L_Single_Vertical
+3;SW1 SW2 SW3;Omron B3F-4050 + Kappe B32-13x0;SW_Omron_B3F-40xx_12x12
+3;R1 R2 R3;10k Yageo MFR-25;R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm
+2;R9 R10;1k Yageo MFR-25;R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm
+2;R4 R5;470R Yageo MFR-25;R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm
+1;LED1;LED 3mm gruen L-7104SGD;LED_D3.0mm
+1;LED2;LED 3mm rot L-7104ID;LED_D3.0mm
+1;U1;LM386N-1 + Sockel DIP-8;DIP-8_W7.62mm_Socket
+1;C1;1uF X7R Keramik RM2,5;C_Disc_P2.50mm
+1;R6;47k Yageo MFR-25;R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm
+1;R7;2k2 Yageo MFR-25;R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm
+1;C2;10nF Keramik RM2,5;C_Disc_P2.50mm
+1;C3;100nF Keramik RM2,5;C_Disc_P2.50mm
+1;C4;100uF 16V Panasonic EEU-FR;CP_Radial_D5.0mm_P2.00mm
+1;C5;10uF 16V Panasonic EEU-FR;CP_Radial_D5.0mm_P2.00mm
+1;C6;220uF 16V Panasonic EEU-FR;CP_Radial_D6.3mm_P2.50mm
+1;R8;10R Yageo MFR-25;R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm
+1;C7;47nF Keramik RM2,5;C_Disc_P2.50mm
+1;J2;Schraubklemme Phoenix 1715721 RM5,08;TerminalBlock_Phoenix_MKDS-1,5-2-5.08
+1;SW4;Omron B3F-1002 6x6 (1,47 N);SW_Omron_B3F-10xx_6x6

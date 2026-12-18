@@ -1,0 +1,36 @@
+/* App-2.1-Emulator */
+.emu{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.emutop{display:flex;flex-wrap:wrap;gap:12px 24px;justify-content:space-between;align-items:flex-end}
+.emutop>div:first-child{display:flex;flex-direction:column;gap:6px;min-width:0;flex:1 1 420px}
+.emulead{color:var(--muted);max-width:75ch;font-size:14px}
+.emugrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start}
+@media (max-width:900px){.emugrid{grid-template-columns:minmax(0,1fr)}}
+.emuside{display:flex;flex-direction:column;gap:14px;min-width:0}
+.dev{--body:#f4f4f1;--body-edge:#d9d9d3;background:var(--body);border-radius:28px;padding:18px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px 18px;align-items:center;
+  box-shadow:inset 0 0 0 2px var(--body-edge),0 2px 0 #0002;color:#2b2b28}
+.dev.shake{animation:shake .05s linear 0s 2}
+@keyframes shake{25%{transform:translate(1px,0)}75%{transform:translate(-1px,0)}}
+@media (prefers-reduced-motion:reduce){.dev.shake{animation:none;box-shadow:inset 0 0 0 2px var(--accent)}}
+.devscreen{position:relative;background:#2a2a27;border-radius:10px;padding:10px;min-width:0}
+canvas#emuLcd{width:100%;aspect-ratio:2/1;image-rendering:pixelated;display:block;border-radius:3px;background:var(--lcd)}
+.rgb{position:absolute;right:-12px;top:50%;width:8px;height:8px;border-radius:50%;background:#555;transform:translateY(-50%);box-shadow:inset 0 0 0 1px #0005}
+.devkeys{display:flex;flex-direction:column;align-items:center;gap:10px}
+.dpad{display:grid;grid-template-columns:repeat(3,40px);grid-template-rows:repeat(3,40px);gap:2px;background:#e3e3dd;border-radius:50%;padding:6px}
+.dk{border:0;background:#2f2f2c;color:#f4f4f1;font-size:14px;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none;font-family:var(--font-mono)}
+.dk.up{grid-column:2;grid-row:1;border-radius:10px 10px 4px 4px}
+.dk.left{grid-column:1;grid-row:2;border-radius:10px 4px 4px 10px}
+.dk.ok{grid-column:2;grid-row:2;border-radius:50%;background:#ff8200;color:#1b1206;font-size:11px;font-weight:600}
+.dk.right{grid-column:3;grid-row:2;border-radius:4px 10px 10px 4px}
+.dk.down{grid-column:2;grid-row:3;border-radius:4px 4px 10px 10px}
+.dk.back{width:44px;height:44px;border-radius:50%;align-self:flex-end}
+.dk.down-held,.dk:active{filter:brightness(1.35)}
+.dk:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.devhint{grid-column:1/-1;font-size:12px;color:#5b5b55;margin:0}
+.keys.four{grid-template-columns:repeat(4,minmax(0,1fr))}
+.tact button.yellow{background:#8a6a12;box-shadow:inset 0 0 0 4px #b48c1c,0 3px 0 #000a}
+.tact button.held{transform:translateY(2px);box-shadow:inset 0 0 0 4px var(--accent),0 1px 0 #000a}
+.chaossrc{display:flex;flex-direction:column;gap:10px;border:1px solid var(--line);border-radius:8px;padding:12px}
+.srcrow{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}
+.srcrow .btn.held{background:var(--accent);border-color:var(--accent);color:#1b1206}
+.emufoot{max-width:110ch}
+.oldhead{display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--line);padding-top:18px}

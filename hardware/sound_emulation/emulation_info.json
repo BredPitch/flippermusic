@@ -1,0 +1,571 @@
+{
+ "szenarien": {
+  "drum_kick": {
+   "dauer_s": 0.4,
+   "clip_anteil_b": 0.0498,
+   "start_aufrufe": 11,
+   "erste_aufrufe": [
+    [
+     "start",
+     50.0,
+     150,
+     0.7874,
+     852,
+     207
+    ],
+    [
+     "start",
+     50.5,
+     140,
+     0.7874,
+     913,
+     222
+    ],
+    [
+     "start",
+     51.0,
+     130,
+     0.7874,
+     983,
+     239
+    ],
+    [
+     "start",
+     51.5,
+     120,
+     0.7874,
+     1065,
+     259
+    ],
+    [
+     "start",
+     52.0,
+     110,
+     0.7874,
+     1162,
+     283
+    ],
+    [
+     "start",
+     52.5,
+     100,
+     0.7874,
+     1279,
+     312
+    ]
+   ],
+   "letzte_aufrufe": [
+    [
+     "start",
+     54.0,
+     70,
+     0.7874,
+     1827,
+     445
+    ],
+    [
+     "start",
+     54.5,
+     60,
+     0.7874,
+     2132,
+     520
+    ],
+    [
+     "start",
+     55.0,
+     50,
+     0.7874,
+     2559,
+     624
+    ]
+   ]
+  },
+  "drum_snare": {
+   "dauer_s": 0.4,
+   "clip_anteil_b": 0.0319,
+   "start_aufrufe": 20,
+   "erste_aufrufe": [
+    [
+     "start",
+     50.0,
+     400,
+     0.5512,
+     319,
+     26
+    ],
+    [
+     "start",
+     50.4,
+     437,
+     0.5512,
+     291,
+     24
+    ],
+    [
+     "start",
+     50.8,
+     474,
+     0.5512,
+     269,
+     22
+    ],
+    [
+     "start",
+     51.2,
+     511,
+     0.5512,
+     249,
+     20
+    ],
+    [
+     "start",
+     51.6,
+     548,
+     0.5512,
+     232,
+     19
+    ],
+    [
+     "start",
+     52.0,
+     585,
+     0.5512,
+     217,
+     18
+    ]
+   ],
+   "letzte_aufrufe": [
+    [
+     "start",
+     56.8,
+     429,
+     0.5512,
+     297,
+     24
+    ],
+    [
+     "start",
+     57.2,
+     466,
+     0.5512,
+     273,
+     22
+    ],
+    [
+     "start",
+     57.6,
+     503,
+     0.5512,
+     253,
+     21
+    ]
+   ]
+  },
+  "drum_hihat": {
+   "dauer_s": 0.4,
+   "clip_anteil_b": 0.0013,
+   "start_aufrufe": 1,
+   "erste_aufrufe": [
+    [
+     "start",
+     50.0,
+     8000,
+     0.315,
+     15,
+     1
+    ]
+   ],
+   "letzte_aufrufe": [
+    [
+     "start",
+     50.0,
+     8000,
+     0.315,
+     15,
+     1
+    ]
+   ]
+  },
+  "drum_clap": {
+   "dauer_s": 0.4,
+   "clip_anteil_b": 0.0006,
+   "start_aufrufe": 3,
+   "erste_aufrufe": [
+    [
+     "start",
+     50.0,
+     1200,
+     0.4724,
+     105,
+     5
+    ],
+    [
+     "start",
+     52.3,
+     1200,
+     0.4724,
+     105,
+     5
+    ],
+    [
+     "start",
+     54.6,
+     1200,
+     0.4724,
+     105,
+     5
+    ]
+   ],
+   "letzte_aufrufe": [
+    [
+     "start",
+     50.0,
+     1200,
+     0.4724,
+     105,
+     5
+    ],
+    [
+     "start",
+     52.3,
+     1200,
+     0.4724,
+     105,
+     5
+    ],
+    [
+     "start",
+     54.6,
+     1200,
+     0.4724,
+     105,
+     5
+    ]
+   ]
+  },
+  "synth_note_C4": {
+   "dauer_s": 0.848,
+   "clip_anteil_b": 0.0693,
+   "start_aufrufe": 56,
+   "erste_aufrufe": [
+    [
+     "start",
+     50.0,
+     262,
+     0.031,
+     487,
+     1
+    ],
+    [
+     "start",
+     50.75,
+     262,
+     0.062,
+     487,
+     1
+    ],
+    [
+     "start",
+     51.5,
+     262,
+     0.093,
+     487,
+     1
+    ],
+    [
+     "start",
+     52.25,
+     262,
+     0.124,
+     487,
+     1
+    ],
+    [
+     "start",
+     53.0,
+     262,
+     0.155,
+     487,
+     1
+    ],
+    [
+     "start",
+     53.75,
+     262,
+     0.186,
+     487,
+     1
+    ]
+   ],
+   "letzte_aufrufe": [
+    [
+     "start",
+     688.4,
+     262,
+     0.0781,
+     487,
+     1
+    ],
+    [
+     "start",
+     691.6,
+     262,
+     0.0521,
+     487,
+     1
+    ],
+    [
+     "start",
+     694.8,
+     262,
+     0.026,
+     487,
+     1
+    ]
+   ]
+  },
+  "synth_melodie": {
+   "dauer_s": 2.998,
+   "clip_anteil_b": 0.1238,
+   "start_aufrufe": 504,
+   "erste_aufrufe": [
+    [
+     "start",
+     50.0,
+     262,
+     0.031,
+     487,
+     1
+    ],
+    [
+     "start",
+     50.75,
+     262,
+     0.062,
+     487,
+     1
+    ],
+    [
+     "start",
+     51.5,
+     262,
+     0.093,
+     487,
+     1
+    ],
+    [
+     "start",
+     52.25,
+     262,
+     0.124,
+     487,
+     1
+    ],
+    [
+     "start",
+     53.0,
+     262,
+     0.155,
+     487,
+     1
+    ],
+    [
+     "start",
+     53.75,
+     262,
+     0.186,
+     487,
+     1
+    ]
+   ],
+   "letzte_aufrufe": [
+    [
+     "start",
+     2788.4,
+     262,
+     0.0781,
+     487,
+     1
+    ],
+    [
+     "start",
+     2791.6,
+     262,
+     0.0521,
+     487,
+     1
+    ],
+    [
+     "start",
+     2794.8,
+     262,
+     0.026,
+     487,
+     1
+    ]
+   ]
+  },
+  "demo_pattern_120bpm": {
+   "dauer_s": 4.15,
+   "clip_anteil_b": 0.049,
+   "start_aufrufe": 184,
+   "erste_aufrufe": [
+    [
+     "start",
+     50.0,
+     150,
+     0.7874,
+     852,
+     207
+    ],
+    [
+     "start",
+     50.5,
+     140,
+     0.7874,
+     913,
+     222
+    ],
+    [
+     "start",
+     51.0,
+     130,
+     0.7874,
+     983,
+     239
+    ],
+    [
+     "start",
+     51.5,
+     120,
+     0.7874,
+     1065,
+     259
+    ],
+    [
+     "start",
+     52.0,
+     110,
+     0.7874,
+     1162,
+     283
+    ],
+    [
+     "start",
+     52.5,
+     100,
+     0.7874,
+     1279,
+     312
+    ]
+   ],
+   "letzte_aufrufe": [
+    [
+     "start",
+     3563.1,
+     503,
+     0.5512,
+     253,
+     21
+    ],
+    [
+     "start",
+     3563.5,
+     8000,
+     0.315,
+     15,
+     1
+    ],
+    [
+     "start",
+     3800.0,
+     8000,
+     0.315,
+     15,
+     1
+    ]
+   ]
+  }
+ },
+ "frequenz_quantisierung": {
+  "50": {
+   "arr": 2559,
+   "f_ist": 50.0
+  },
+  "150": {
+   "arr": 852,
+   "f_ist": 150.06
+  },
+  "262": {
+   "arr": 487,
+   "f_ist": 262.3
+  },
+  "400": {
+   "arr": 319,
+   "f_ist": 400.0
+  },
+  "523": {
+   "arr": 243,
+   "f_ist": 524.59
+  },
+  "1047": {
+   "arr": 121,
+   "f_ist": 1049.18
+  },
+  "1200": {
+   "arr": 105,
+   "f_ist": 1207.55
+  },
+  "1976": {
+   "arr": 63,
+   "f_ist": 2000.0
+  },
+  "8000": {
+   "arr": 15,
+   "f_ist": 8000.0
+  }
+ },
+ "volume_zu_tastgrad": {
+  "1.0": {
+   "tastgrad_prozent": 50.0
+  },
+  "0.787": {
+   "tastgrad_prozent": 24.41
+  },
+  "0.551": {
+   "tastgrad_prozent": 8.37
+  },
+  "0.472": {
+   "tastgrad_prozent": 5.27
+  },
+  "0.315": {
+   "tastgrad_prozent": 1.56
+  },
+  "0.62": {
+   "tastgrad_prozent": 11.92
+  },
+  "0.452": {
+   "tastgrad_prozent": 4.62
+  },
+  "0.39": {
+   "tastgrad_prozent": 2.97
+  }
+ },
+ "dateien": [
+  "drum_kick_a_code_buzzer.wav",
+  "drum_kick_b_extern_pam8403.wav",
+  "drum_snare_a_code_buzzer.wav",
+  "drum_snare_b_extern_pam8403.wav",
+  "drum_hihat_a_code_buzzer.wav",
+  "drum_hihat_b_extern_pam8403.wav",
+  "drum_clap_a_code_buzzer.wav",
+  "drum_clap_b_extern_pam8403.wav",
+  "synth_note_C4_a_code_buzzer.wav",
+  "synth_note_C4_b_extern_pam8403.wav",
+  "synth_melodie_a_code_buzzer.wav",
+  "synth_melodie_b_extern_pam8403.wav",
+  "demo_pattern_120bpm_a_code_buzzer.wav",
+  "demo_pattern_120bpm_b_extern_pam8403.wav"
+ ]
+}

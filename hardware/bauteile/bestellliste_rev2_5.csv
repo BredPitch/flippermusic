@@ -1,0 +1,48 @@
+Ref (Rev 2.5);Menge pro Platine;Bauteil;Hersteller;Teilenummer (MPN);DigiKey.de (abgefragt 25.11.2026);Ersatzquelle;Hinweis
+J1A;1;Stiftleiste 1x8 gewinkelt RM 2,54, Steckstift 6 mm;Würth Elektronik;61300811021;nicht abgefragt – im Warenkorb per MPN suchen;RS UK 828-1673;Flipper-Stecker Pin 1-8
+J1B;1;Stiftleiste 1x10 gewinkelt RM 2,54, Steckstift 6 mm;Würth Elektronik;61301011021;nicht abgefragt – per MPN suchen;Bürklin 56F8198;Flipper-Stecker Pin 9-18
+J3;1;Stiftleiste 1x6 gewinkelt RM 2,54 (EXT);Würth Elektronik;61300611021;nicht abgefragt – per MPN suchen;RS 828-1660;nur für Theremin-Zubehör nötig
+RV1-RV4;4;Poti 10 kOhm linear, 9 mm, Metall-D-Achse 20 mm;Alps Alpine;RK09L1140A2U;gelistet (Bestellnr. nicht abgelesen), ca. 2,17 €;TME RK09L1140A2U, 1,27 € ab 10 (im TME-Warenkorb); Mouser 688-RK09L1140A2U 1,94 €;Lager vor dem Bestellen prüfen
+SW1-SW3;3;Taster 12x12, erhabener Stößel, 1,27 N;Omron;B3F-4050;SW413-ND, ca. 0,46 €;LCSC C86707;
+(Kappen SW1 SW3);2;Tasterkappe 12x12 schwarz (PLAY, SHIFT);Omron;B32-1310;SW455-ND, ca. 0,33 €, 11.187 Lager;RS UK 794-4058;
+(Kappe SW2);1;Tasterkappe 12x12 rot (REC);Omron;B32-1380;gelistet (Bestellnr. nicht abgelesen), ca. 0,35 €;;
+SW4;1;Taster 6x6, Stößel für Kappe, 1,0 N (CHAOS);Omron/Aratas;B3F-1050;B3F-1052 erst ab 17.12.2026 lieferbar;TME B3F-1050, 0,20 € ab 10;ersetzt B3F-1052 (1,47 N), gleiche Bauform und Footprint
+(Kappe SW4);1;Tasterkappe gelb für B3F-1050/-1052;Omron;B32-1030;SW249-ND, 0,305 € (12 Stk.);;
+U1;1;Audioverstärker LM386, PDIP-8;Texas Instruments;LM386N-1/NOPB;296-44414-5-ND, ca. 1,05 €, 5.105 Lager;Bürklin 70S1304;
+(Sockel U1);1;IC-Sockel DIP-8, 7,62 mm;TE Connectivity;1-2199298-2;A120347-ND, ca. 0,24 €, 50.868 Lager;;
+R1-R3;3;Widerstand 10 kOhm 0,25 W 1 %;Yageo;MFR-25FBF52-10K;gelistet, ca. 0,09 €;;
+R9 R10;2;Widerstand 1 kOhm 0,25 W 1 %;Yageo;MFR-25FBF52-1K;gelistet, ca. 0,09 €;;
+R4 R5;2;Widerstand 470 Ohm 0,25 W 1 %;Yageo;MFR-25FBF52-470R;MFR-25FBF52-470R-ND, ca. 0,09 €, 13.942 Lager;;
+R6;1;Widerstand 47 kOhm 0,25 W 1 %;Yageo;MFR-25FBF52-47K;gelistet, ca. 0,09 €;;
+R7;1;Widerstand 2,2 kOhm 0,25 W 1 %;Yageo;MFR-25FBF52-2K2;gelistet, ca. 0,09 €;;
+R8;1;Widerstand 10 Ohm 0,25 W 1 %;Yageo;MFR-25FBF52-10R;gelistet, ca. 0,09 €;;
+C1;1;Keramik 1 µF X7R, RM 2,5;Vishay;K105M20X7RF53L2;K105M20X7RF53L2-ND – meist NICHT auf Lager;;Ersatz nötig: lagernden 1-µF-Keramik-C, X7R, >= 16 V, Raster 2,5 mm wählen
+C2;1;Keramik 10 nF X7R 50 V, RM 2,5;Vishay;K103K15X7RF53L2;BC5134-ND, ca. 0,21 €, 18.013 Lager;Farnell 1141772;
+C3;1;Keramik 100 nF X7R 50 V, RM 2,5;Vishay;K104K15X7RF53L2;BC3324-ND, ca. 0,24 €, 21.685 Lager;Farnell 1141775;
+C7;1;Keramik 47 nF X7R 50 V, RM 2,5;Vishay;K473K15X7RF53L2;nicht abgefragt – per MPN suchen;;
+C4;1;Elko 100 µF 16 V, Ø 5 mm, RM 2,0;Panasonic;EEU-FR1C101;gelistet, ca. 0,35 €;;Polung beachten
+C5;1;Elko 10 µF 50 V, Ø 5 mm, RM 2,0;Panasonic;EEU-FR1H100;gelistet, ca. 0,35 €;Bürklin 38D2828;Polung beachten
+C6;1;Elko 220 µF 16 V, Ø 6,3 mm, RM 2,5;Panasonic;EEU-FR1C221;gelistet, ca. 0,40 €;RS UK 923-2758;Polung beachten
+LED1;1;LED 3 mm grün diffus (PWR);Kingbright;L-7104SGD;NICHT gefunden;RS BE 619-2852 (100er-Pack);bei DigiKey eine lagernde 3-mm-LED grün diffus mit 2,54 mm Raster wählen (Vf um 2 V)
+LED2;1;LED 3 mm rot diffus (REC);Kingbright;L-7104ID;NICHT gefunden;RS IE 619-2644 (100er-Pack);bei DigiKey eine lagernde 3-mm-LED rot diffus mit 2,54 mm Raster wählen (Vf um 2 V)
+J2;1;Schraubklemme 2-polig RM 5,08;Phoenix Contact;1715721 (MKDS 1,5/ 2-5,08);nicht abgefragt – per MPN suchen;Bürklin 63P4164;
+(Knöpfe);4;Drehknopf für 6-mm-D-Achse (Kerbentiefe 1,5 mm = Abflachung 4,5 mm), Ø 12 mm, schwarz, weiße Strichmarke mit Punkt;SR Passives;GC6D-12X4.5D;–;TME GC6D-12X4.5D, 0,516 € ab 20;gewählt 08.12.2026 (Höhe/Bohrungstiefe nicht verifiziert); Ersatz bei TME: GC6D-12X4.5A (Pfeil, 0,433 €)
+(Lautsprecher);1;Lautsprecher 8 Ohm, ca. 40 mm, >= 0,5 W;Visaton;K 40 - 8 Ohm;nicht abgefragt;Bürklin 38M540;jeder 8-Ohm-Kleinlautsprecher passt; wird an J2 angeschraubt
+(Abstandsbolzen);4;Abstandsbolzen M2 x 10 mm, Messing, SW 4;Würth Elektronik;970100244;nicht abgefragt – per MPN suchen;Bürklin 18H9113;Länge am Flipper prüfen; Schrauben M2 dazu
+(Schrauben);4–8;Zylinderschraube M2 x 5, Kreuzschlitz PH1, A2;Bossard;B2X5/BN660 (TME-Symbol);–;TME B2X5/BN660, 0,0216 € ab 100 Stk.;im TME-Warenkorb (08.12.2026)
+;;;;;;;
+THEREMIN (optional);;;;;;;
+U1;1;Quad-NAND Schmitt-Trigger, PDIP-14;Texas Instruments;SN74HC132N;gelistet, ca. 1,04 €;;Pinout gegen TI SCLS034H geprüft
+U2;1;12-Bit-Binärzähler, PDIP-16;Texas Instruments;CD74HC4040E;296-25993-5-ND, ca. 0,96 €, 908 Lager;;Pinout gegen TI SCHS203E geprüft
+(Sockel U1/U2);1+1;IC-Sockel DIP-14 und DIP-16, 7,62 mm;TE Connectivity;nicht festgelegt;nicht abgefragt;;
+J1;1;Buchsenleiste 1x6 gewinkelt RM 2,54;Würth Elektronik;613006143121;nicht abgefragt – per MPN suchen;RS 205-3170;Maße gegen Würth-Datenblatt geprüft
+J2 J3;2;Schraubklemme 2-polig RM 5,08;Phoenix Contact;1715721;wie Shield;;
+JP1;1;Stiftleiste 2x3 + Steckbrücke;Würth Elektronik;61300621121 + 609002115121;nicht abgefragt;;
+R2 R4 R6 R8;4;Widerstand 1 kOhm;Yageo;MFR-25FBF52-1K;wie Shield;;
+R7;1;Widerstand 220 kOhm;Yageo;MFR-25FBF52-220K;nicht abgefragt;;
+R5;1;Widerstand 150 kOhm;Yageo;MFR-25FBF52-150K;nicht abgefragt;;
+R3;1;Widerstand 100 kOhm;Yageo;MFR-25FBF52-100K;nicht abgefragt;;
+R1;1;Widerstand 47 Ohm;Yageo;MFR-25FBF52-47R;nicht abgefragt;;
+C1 C2;2;Keramik 100 nF X7R, RM 2,5;Vishay;K104K15X7RF53L2;BC3324-ND (wie Shield C3);;
+C3;1;Elko 10 µF 50 V;Panasonic;EEU-FR1H100;wie Shield C5;;
+C4 C5;0;Keramik NP0 – nicht bestücken;;;;;

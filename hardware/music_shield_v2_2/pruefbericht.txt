@@ -1,0 +1,24 @@
+PRUEFBERICHT Music Studio Shield Rev 2.2 (Platzierung + Routing)
+Board 70.0 x 50.0 mm
+
+[OK]  Pin8 -> Pin9 Mitte-Mitte = 17,78 mm  (17.780 mm)
+[OK]  Pin-Pitch 2,54 mm  (Pin1 x=5.79, Pin18 x=64.21)
+[OK]  Header symmetrisch im Board  (links 5.79 / rechts 5.79 mm)
+[OK]  Alle Pads >= 0.3 mm innerhalb des Boards  (86 Pads geprueft)
+[OK]  Alle Bauteil-Courtyards innerhalb des Boards
+[OK]  Keine Courtyard-Ueberlappungen
+[OK]  Pad-zu-Pad >= 0.2 mm (Bauteil zu Bauteil)
+[OK]  Pad-zu-Pad >= 0.2 mm (im Bauteil)
+[OK]  Bohrungen: Randabstand, Courtyard (+1 mm Kopf), Pads >= 0,5 mm
+[OK]  Referenz-Beschriftungen ueberlappen nichts
+[OK]  Jedes Netz hat >= 2 Pads (keine toten Netze)
+[OK]  Kein 5V-Netz an einem Header-Signalpin ausser Pin 1
+[OK]  Routing: Abstand Kupfer-Kupfer >= 0,2 mm (exakte Geometrie, beide Lagen)  (alle Paare geprueft)
+[OK]  Routing: Kupfer-Randabstand >= 0,3 mm
+[OK]  Routing: Bohrung-Kupfer >= 0,25 / Bohrung-Bohrung >= 0,25 mm  (22 Vias 0,8/0,4)
+[OK]  Routing: alle 18 Signal-/Versorgungsnetze vollstaendig verbunden  (keine offenen Verbindungen)
+[OK]  Routing: GND-Flaeche (B.Cu) erreicht alle GND-Pads und -Vias  (zusammenhaengend)
+[OK]  Routing: Bahnbreiten 0.25-0,5 mm (Signal 0,25 / 3V3 0,3 / 5V 0,4 / Lautsprecher 0,5)
+[OK]  Routing: 115 Segmente, davon 12 auf B.Cu, 22 Vias  (Gesamtlaenge 636 mm)
+
+Keine Verstoesse.

@@ -1,0 +1,14 @@
+Anzahl;Referenzen;Wert;Footprint
+1;J1;Buchsenleiste 1x06 gewinkelt 2,54 Wuerth 613006143121;PinSocket_1x06_P2.54mm_Horizontal
+1;U1;74HC132 TI SN74HC132N + Sockel DIP-14;DIP-14_W7.62mm_Socket
+1;U2;74HC4040 TI CD74HC4040E + Sockel DIP-16;DIP-16_W7.62mm_Socket
+2;J2 J3;Schraubklemme Phoenix 1715721 RM5,08;TerminalBlock_Phoenix_MKDS-1,5-2-5.08
+4;R6 R4 R2 R8;1k Yageo MFR-25;R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm
+1;R7;220k Yageo MFR-25;R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm
+2;C4 C5;NP0 nicht bestuecken Keramik RM2,5;C_Disc_P2.50mm
+1;R5;150k Yageo MFR-25;R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm
+1;R1;47R Yageo MFR-25;R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm
+1;C3;10uF 50V Panasonic EEU-FR1H100;CP_Radial_D5.0mm_P2.00mm
+2;C1 C2;100nF X7R Keramik RM2,5;C_Disc_P2.50mm
+1;R3;100k Yageo MFR-25;R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm
+1;JP1;Stiftleiste 2x03 Wuerth 61300621121 + Bruecke 609002115121;PinHeader_2x03_P2.54mm_Vertical

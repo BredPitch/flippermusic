@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Music Studio Shield – 40C3 flyer</title>
+<!-- Open-licence fonts used by the 40C3 web design: Jersey 10 (SIL OFL) and Hack (MIT) -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jersey+10&display=block">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hack-font@3/build/web/hack.css">
+<style>
+  /* Colours taken from the 40C3 "Model Citizens" web design */
+  :root { --dark:#001300; --mint:#dff0d4; --green:#75b44b; --n900:#162915; --n800:#2d3f2a; --n400:#86987f; }
+  @page { size: A5 portrait; margin: 0; }
+  * { box-sizing: border-box; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { margin: 0; background: var(--dark); color: var(--mint); font-family: Hack, Consolas, monospace; }
+  .sheet { width: 148mm; height: 210mm; padding: 7mm 10mm 5mm; overflow: hidden; display: flex; flex-direction: column; background: var(--dark); }
+  .top { display: flex; justify-content: space-between; align-items: center; font-size: 7.6pt; letter-spacing: 0.4pt; }
+  .tag { background: var(--green); color: var(--dark); font-family: "Jersey 10", sans-serif; font-size: 15pt; line-height: 1; padding: 1mm 2.5mm 0.6mm; }
+  h1 { font-family: "Jersey 10", sans-serif; font-weight: 400; color: var(--green); font-size: 37pt; line-height: 0.84; margin: 4.5mm 0 1mm; text-transform: uppercase; }
+  h1 .m { color: var(--mint); }
+  .cursor { display: inline-block; width: 0.42em; height: 0.09em; background: var(--mint); margin-left: 0.06em; vertical-align: 0.02em; }
+  .sub { font-size: 8.6pt; line-height: 1.4; margin: 2.5mm 0 2mm; }
+  .sub b { color: var(--green); }
+  .ruler { height: 5mm; width: 100%; display: block; margin: 0 0 2.5mm; flex: none; }
+  .card { border: 0.6mm solid var(--green); }
+  .card .hd { display: flex; justify-content: space-between; border-bottom: 0.6mm solid var(--green); padding: 1mm 2.5mm 0.6mm;
+              font-family: "Jersey 10", sans-serif; font-size: 13pt; color: var(--green); line-height: 1; }
+  .board { display: block; width: 41mm; margin: 1.5mm auto 1mm; }
+  .feat { display: grid; grid-template-columns: 1fr 1fr; gap: 2mm; margin: 2.5mm 0; }
+  .feat .card { padding: 1.3mm 2.2mm 1.6mm; font-size: 7pt; line-height: 1.32; }
+  .feat h3 { font-family: "Jersey 10", sans-serif; font-weight: 400; color: var(--green); font-size: 14pt; line-height: 1; margin: 0 0 0.8mm; }
+  .info { margin-top: auto; background: var(--green); color: var(--dark); padding: 2.2mm 3.5mm 2.6mm; }
+  .info .lim { font-family: "Jersey 10", sans-serif; font-size: 16pt; line-height: 1; margin-bottom: 0.5mm; }
+  .row { display: flex; align-items: baseline; gap: 3mm; margin: 1.4mm 0 0; font-size: 8.5pt; font-weight: 700; }
+  .row b { width: 19mm; flex: none; }
+  .row .line { flex: 1; border-bottom: 0.35mm solid var(--dark); height: 5mm; }
+  .fine { font-size: 5.6pt; color: var(--n400); margin-top: 2mm; line-height: 1.35; }
+</style>
+</head>
+<body>
+<div class="sheet">
+  <div class="top"><span>FLIPPER ZERO ADD-ON // DIY SOLDERING KIT</span><span class="tag">40C3 SPECIAL EDITION</span></div>
+
+  <h1>Be a model<br>citizen.<br><span class="m">Make noise<span class="cursor"></span></span></h1>
+
+  <p class="sub">Model citizens build their own instruments. The <b>Music Studio Shield</b> turns your Flipper Zero
+  into a drum machine and synthesizer – soldered by you, in one evening.</p>
+
+  <svg class="ruler" viewBox="0 0 256 12" preserveAspectRatio="none" aria-hidden="true">
+    <path d="M1 0 V11 H255 V0" fill="none" stroke="#2d3f2a" stroke-width="2"/>
+    <g stroke="#2d3f2a" stroke-width="2">
+      <line x1="32" y1="11" x2="32" y2="6"/><line x1="64" y1="11" x2="64" y2="1"/><line x1="96" y1="11" x2="96" y2="6"/>
+      <line x1="128" y1="11" x2="128" y2="1"/><line x1="160" y1="11" x2="160" y2="6"/><line x1="192" y1="11" x2="192" y2="1"/>
+      <line x1="224" y1="11" x2="224" y2="6"/>
+    </g>
+  </svg>
+
+  <div class="card">
+    <div class="hd"><span>music studio shield</span><span>rev 2.5 // app 2.1</span></div>
+    <img class="board" src="img/overview_dark.svg" alt="Music Studio Shield board">
+  </div>
+
+  <div class="feat">
+    <div class="card"><h3>16-step drums</h3>Kick, snare, hihat, clap and a synth track. Hit REC and play it in live.</div>
+    <div class="card"><h3>4-voice synth</h3>Sine, square, saw, triangle – through a real resonant filter on four knobs.</div>
+    <div class="card"><h3>chaos button</h3>IR remotes and 433&nbsp;MHz noise around you become rhythm. Receive only, never transmits.</div>
+    <div class="card"><h3>beginner-friendly</h3>Through-hole parts only, big pads and a step-by-step guide in the box.</div>
+  </div>
+
+  <div class="info">
+    <div class="lim">limited run // first come, first soldered</div>
+    <div class="row"><b>PRICE</b><span class="line"></span></div>
+    <div class="row"><b>FIND US</b><span class="line"></span></div>
+    <div class="row"><b>CONTACT</b><span class="line"></span></div>
+  </div>
+
+  <p class="fine">Flipper Zero not included. Independent hobby project – not an official 40C3 or CCC product, not affiliated with the
+  Chaos Computer Club e.V. or Flipper Devices Inc. “Flipper Zero” is a trademark of its owner.</p>
+</div>
+</body>
+</html>

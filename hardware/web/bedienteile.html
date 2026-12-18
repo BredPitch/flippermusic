@@ -1,0 +1,282 @@
+<title>Music Studio Bedienteile</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Archivo+Narrow:wght@600;700&display=swap">
+<style>
+/* Layout: Stücklisten-Blatt, eine Tabelle je Bauteilgruppe, Bildspalte links mit Zeichnungen im Datenblatt-Stil */
+:root{
+  --bg:#f5f6f3; --paper:#ffffff; --fg:#1d2420; --muted:#5d6862; --line:#d5dbd6;
+  --accent:#1f6b4a; --accent-soft:#e3f0e8; --alt:#8a5a00; --alt-soft:#f6ecd8;
+  --metal:#9aa3a0; --metal-dark:#5f6866; --body:#2f3a35; --pcb:#2e7d55; --pin:#c79a3a;
+  --cap-black:#262b29; --cap-red:#c8362d; --cap-yellow:#e2b62a; --knob:#2c3230; --knob-hi:#6f7976;
+  --f-display:"Archivo Narrow","Arial Narrow",Arial,sans-serif;
+  --f-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#121614; --paper:#1a201d; --fg:#e4e9e5; --muted:#9aa6a0; --line:#2f3934;
+  --accent:#5cc28f; --accent-soft:#1f3329; --alt:#e0b056; --alt-soft:#352a16;
+  --metal:#b3bcb8; --metal-dark:#7d8885; --body:#4b5953; --pcb:#3f9a6c; --pin:#d9ae52;
+  --cap-black:#0b0d0c; --knob:#0e1110; --knob-hi:#8b9592; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#121614; --paper:#1a201d; --fg:#e4e9e5; --muted:#9aa6a0; --line:#2f3934;
+  --accent:#5cc28f; --accent-soft:#1f3329; --alt:#e0b056; --alt-soft:#352a16;
+  --metal:#b3bcb8; --metal-dark:#7d8885; --body:#4b5953; --pcb:#3f9a6c; --pin:#d9ae52;
+  --cap-black:#0b0d0c; --knob:#0e1110; --knob-hi:#8b9592; color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:15px;line-height:1.5}
+.wrap{max-width:1180px;margin:0 auto;padding-block:28px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;gap:28px}
+header{display:grid;gap:6px}
+.eyebrow{font-family:var(--f-mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+h1{font-family:var(--f-display);font-size:clamp(28px,4vw,40px);line-height:1.1;margin:0;text-wrap:balance}
+h2{font-family:var(--f-display);font-size:22px;margin:0;text-wrap:balance}
+p{margin:0;max-width:72ch}
+.lead{color:var(--muted)}
+.summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.pick{background:var(--paper);border:1px solid var(--line);border-radius:6px;padding:12px 14px;display:grid;gap:2px}
+.pick b{font-family:var(--f-mono);font-weight:500;font-size:14px}
+.pick span{color:var(--muted);font-size:13px}
+section{display:grid;gap:12px}
+.tbl{overflow-x:auto;background:var(--paper);border:1px solid var(--line);border-radius:6px}
+table{border-collapse:collapse;width:100%;min-width:860px}
+th,td{text-align:left;vertical-align:top;padding:12px 14px;border-bottom:1px solid var(--line)}
+tr:last-child td{border-bottom:0}
+th{font-family:var(--f-mono);font-size:11.5px;font-weight:500;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);background:var(--bg)}
+td.img{width:170px}
+td.img svg{width:160px;height:auto;display:block}
+.pn{font-family:var(--f-mono);font-weight:500;font-size:14px;display:block}
+.mf{color:var(--muted);font-size:13px}
+.num{font-variant-numeric:tabular-nums}
+.tag{display:inline-block;font-family:var(--f-mono);font-size:11px;letter-spacing:.05em;text-transform:uppercase;padding:2px 7px;border-radius:3px;margin-bottom:6px}
+.tag.rec{background:var(--accent-soft);color:var(--accent)}
+.tag.alt{background:var(--alt-soft);color:var(--alt)}
+ul{margin:4px 0 0;padding-left:18px}
+li{margin:2px 0}
+.note{font-size:13px;color:var(--muted)}
+a{color:var(--accent)}
+a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.cap{font-size:11px;fill:var(--muted);font-family:var(--f-mono)}
+footer{display:grid;gap:8px;font-size:13px;color:var(--muted)}
+footer ol{margin:0;padding-left:20px}
+</style>
+
+<div class="wrap">
+<header>
+  <div class="eyebrow">Music Studio Shield · Rev 2.4 / 2.5 · Bedienteile</div>
+  <h1>Potis, Drehknöpfe, Taster und Kappen</h1>
+  <p class="lead">Auswahl für den Bausatz: alles THT, gut lötbar, mit spürbarem Widerstand beim Drehen. Grün markiert ist die Empfehlung, die auch im Platinenlayout steckt; gelb sind Alternativen. Die Zeichnungen sind schematisch nach Datenblattangaben, keine Fotos. Werte und Preise stammen aus der Bauteilrecherche vom 04.11.2026 und den Quellen unten.</p>
+</header>
+
+<div class="summary" aria-label="Empfehlung auf einen Blick">
+  <div class="pick"><b>4 × Alps RK09L1140A2U</b><span>Potis RV1–RV4, 10 kΩ linear, Metallachse</span></div>
+  <div class="pick"><b>4 × Tayda A-5371</b><span>Alu-Drehknopf Ø 10 mm für D-Achse 6 mm</span></div>
+  <div class="pick"><b>3 × Omron B3F-4050</b><span>PLAY, REC, SHIFT, 12 × 12 mm, 1,27 N</span></div>
+  <div class="pick"><b>1 × Omron B3F-1052</b><span>CHAOS, 6 × 6 mm mit Kappenaufnahme, 1,47 N</span></div>
+  <div class="pick"><b>Kappen B32-1310 / -1380 / -1030</b><span>schwarz PLAY/SHIFT, rot REC, gelb CHAOS</span></div>
+</div>
+
+<!-- ============ POTIS ============ -->
+<section>
+  <h2>Potis</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Bild</th><th>Bauteil</th><th>Drehgefühl und Lebensdauer</th><th>Achse und Maße</th><th>Preis und Bezug</th><th>Hinweise</th></tr></thead>
+    <tbody>
+    <tr>
+      <td class="img"><svg viewBox="0 0 160 130" role="img" aria-label="Zeichnung Poti mit Metallachse, Draufsicht und Seitenansicht">
+        <rect x="8" y="22" width="62" height="70" rx="3" fill="var(--body)"/>
+        <circle cx="39" cy="52" r="20" fill="var(--metal)"/>
+        <path d="M27 44 A20 20 0 0 1 51 44 Z" fill="var(--metal-dark)"/>
+        <rect x="23" y="96" width="5" height="12" fill="var(--pin)"/><rect x="36.5" y="96" width="5" height="12" fill="var(--pin)"/><rect x="50" y="96" width="5" height="12" fill="var(--pin)"/>
+        <rect x="96" y="70" width="40" height="26" rx="2" fill="var(--body)"/>
+        <rect x="108" y="8" width="16" height="62" fill="var(--metal)"/>
+        <rect x="108" y="8" width="5" height="30" fill="var(--metal-dark)"/>
+        <rect x="104" y="96" width="3" height="12" fill="var(--pin)"/><rect x="115" y="96" width="3" height="12" fill="var(--pin)"/><rect x="126" y="96" width="3" height="12" fill="var(--pin)"/>
+        <text class="cap" x="8" y="124">oben</text><text class="cap" x="96" y="124">seitlich</text>
+      </svg></td>
+      <td><span class="tag rec">Empfehlung · im Layout</span><span class="pn">RK09L1140A2U</span><span class="mf">Alps Alpine, Serie RK09L (9 mm, Metallachse, Snap-in), einfach, vertikal, 10 kΩ linear</span></td>
+      <td><ul><li>Drehmoment <b class="num">2–25 mN·m</b>, höchste Obergrenze der Kandidaten</li><li><span class="num">15.000</span> Zyklen</li><li>ohne Rastung, Drehwinkel 300°</li></ul></td>
+      <td><ul><li>Flachachse (D) Ø 6 mm, 20 mm lang (RS)</li><li>Gehäuselänge 10,7 mm (RS)</li><li>3 Pins, Raster 2,5 mm, plus 2 Haltelaschen</li></ul></td>
+      <td class="num"><ul><li>Mouser 2,45 $ (1) · 1,70 $ (100)</li><li>Mouser 210 Stück, Werkslaufzeit 20 Wochen</li><li>RS UK derzeit nicht lieferbar</li></ul></td>
+      <td class="note">Für 100 Bausätze früh bestellen (400 Stück). KiCad-Footprint hat laut Issue #2544 vertauschte Pinnummern, im Layout berücksichtigen. Muster nachmessen.</td>
+    </tr>
+    <tr>
+      <td class="img"><svg viewBox="0 0 160 130" role="img" aria-label="Zeichnung Poti mit kürzerer Metallachse">
+        <rect x="8" y="22" width="62" height="70" rx="3" fill="var(--body)"/>
+        <circle cx="39" cy="52" r="20" fill="var(--metal)"/>
+        <path d="M27 44 A20 20 0 0 1 51 44 Z" fill="var(--metal-dark)"/>
+        <rect x="23" y="96" width="5" height="12" fill="var(--pin)"/><rect x="36.5" y="96" width="5" height="12" fill="var(--pin)"/><rect x="50" y="96" width="5" height="12" fill="var(--pin)"/>
+        <rect x="96" y="70" width="40" height="26" rx="2" fill="var(--body)"/>
+        <rect x="108" y="24" width="16" height="46" fill="var(--metal)"/>
+        <rect x="108" y="24" width="5" height="22" fill="var(--metal-dark)"/>
+        <rect x="104" y="96" width="3" height="12" fill="var(--pin)"/><rect x="115" y="96" width="3" height="12" fill="var(--pin)"/><rect x="126" y="96" width="3" height="12" fill="var(--pin)"/>
+        <text class="cap" x="8" y="124">oben</text><text class="cap" x="96" y="124">seitlich</text>
+      </svg></td>
+      <td><span class="tag alt">Alternative · günstig</span><span class="pn">RD901F-40-15F-B10K</span><span class="mf">Alpha, 9 mm, vertikal, 10 kΩ linear (Tayda A-5589)</span></td>
+      <td><ul><li>Drehmoment <b class="num">20–250 gf·cm</b> ≈ 2,0–24,5 mN·m</li><li><span class="num">15.000</span> Zyklen</li><li>auch mit Mittenrastung erhältlich (Variante 0CD)</li></ul></td>
+      <td><ul><li>D-Achse Ø 6 mm, 15 mm lang, Metall</li><li>Basis 9,5 mm</li><li>flacher als die Empfehlung</li></ul></td>
+      <td class="num"><ul><li>Tayda 1,21 $ (892 Stück)</li><li>Bezug über Bausatz-Händler, nicht über die große Distribution</li></ul></td>
+      <td class="note">Gleiches Drehgefühl laut Datenblatt. Ob der Footprint exakt zum RK09L passt, ist nicht geprüft (Datenblatt nur als Bild). Erst Muster vermessen.</td>
+    </tr>
+    <tr>
+      <td class="img"><svg viewBox="0 0 160 130" role="img" aria-label="Zeichnung Poti mit Kunststoffachse">
+        <rect x="8" y="22" width="62" height="70" rx="3" fill="var(--body)"/>
+        <circle cx="39" cy="52" r="20" fill="var(--knob-hi)"/>
+        <rect x="35" y="34" width="8" height="36" fill="var(--body)"/>
+        <rect x="23" y="96" width="5" height="12" fill="var(--pin)"/><rect x="36.5" y="96" width="5" height="12" fill="var(--pin)"/><rect x="50" y="96" width="5" height="12" fill="var(--pin)"/>
+        <rect x="96" y="70" width="40" height="26" rx="2" fill="var(--body)"/>
+        <rect x="108" y="8" width="16" height="62" fill="var(--knob-hi)"/>
+        <rect x="104" y="96" width="3" height="12" fill="var(--pin)"/><rect x="115" y="96" width="3" height="12" fill="var(--pin)"/><rect x="126" y="96" width="3" height="12" fill="var(--pin)"/>
+        <text class="cap" x="8" y="124">oben</text><text class="cap" x="96" y="124">seitlich</text>
+      </svg></td>
+      <td><span class="tag alt">Alternative · Budget</span><span class="pn">PTV09A-4020F-B103</span><span class="mf">Bourns, 9 mm, Achse senkrecht zur Platine (bei Bourns „Horizontal/Rear Mount“, Modell -4)</span></td>
+      <td><ul><li>Drehmoment <b class="num">10–100 g·cm</b>, deutlich leichtgängiger</li><li><span class="num">10.000</span> Zyklen</li></ul></td>
+      <td><ul><li>Kunststoffachse, flach, 20 mm</li><li>3 Pins, Raster 2,5 mm</li></ul></td>
+      <td class="num"><ul><li>Farnell UK 0,471 £ (100)</li><li>LCSC ab 0,69 $</li></ul></td>
+      <td class="note">Nur wenn der Preis entscheidet. Erfüllt den Wunsch nach gutem Gegenwiderstand am schwächsten.</td>
+    </tr>
+    </tbody>
+  </table></div>
+</section>
+
+<!-- ============ DREHKNOEPFE ============ -->
+<section>
+  <h2>Drehknöpfe</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Bild</th><th>Bauteil</th><th>Passt zu</th><th>Maße und Material</th><th>Preis</th><th>Hinweise</th></tr></thead>
+    <tbody>
+    <tr>
+      <td class="img"><svg viewBox="0 0 160 130" role="img" aria-label="Zeichnung Aluminium-Drehknopf, Draufsicht und Seitenansicht">
+        <circle cx="42" cy="56" r="34" fill="var(--knob)"/>
+        <circle cx="42" cy="56" r="27" fill="var(--knob-hi)" opacity=".35"/>
+        <rect x="40" y="24" width="4" height="16" rx="1" fill="var(--paper)"/>
+        <rect x="98" y="30" width="48" height="40" rx="3" fill="var(--knob)"/>
+        <rect x="98" y="30" width="48" height="6" rx="2" fill="var(--knob-hi)"/>
+        <rect x="114" y="70" width="16" height="30" fill="var(--metal)"/>
+        <text class="cap" x="8" y="124">oben</text><text class="cap" x="98" y="124">seitlich</text>
+      </svg></td>
+      <td><span class="tag rec">Empfehlung</span><span class="pn">A-5371</span><span class="mf">Tayda „Aluminum D Shaft Knob 3010“, schwarz</span></td>
+      <td>D-Achse Ø 6 mm (RK09L und RD901F-15F)</td>
+      <td><ul><li class="num">Ø 10 × 8 mm</li><li>Aluminium</li></ul></td>
+      <td class="num">0,55 $</td>
+      <td class="note">Ø 10 mm lässt bei 15 mm Poti-Abstand ca. 5 mm Fingerspalt. Klemmung auf der Achse am Muster prüfen.</td>
+    </tr>
+    <tr>
+      <td class="img"><svg viewBox="0 0 160 130" role="img" aria-label="Zeichnung kurzer Kunststoff-Drehknopf mit Strich">
+        <circle cx="42" cy="56" r="33" fill="var(--knob)"/>
+        <rect x="40" y="25" width="4" height="22" rx="1" fill="var(--paper)"/>
+        <rect x="100" y="22" width="44" height="52" rx="5" fill="var(--knob)"/>
+        <rect x="114" y="74" width="16" height="26" fill="var(--metal)"/>
+        <text class="cap" x="8" y="124">oben</text><text class="cap" x="98" y="124">seitlich</text>
+      </svg></td>
+      <td><span class="tag alt">Alternative</span><span class="pn">Stubby Knob T18</span><span class="mf">Thonk</span></td>
+      <td>nur geriffelte T18-Achse (RD901F-40-15R1-B10K)</td>
+      <td><ul><li class="num">Ø 9,85 × 11 mm</li><li>Kunststoff, Steckknopf</li></ul></td>
+      <td class="num">0,63 £ (−15 % ab 100)</td>
+      <td class="note">Passt nicht auf die Flachachse der Empfehlung. Nur zusammen mit dem Riffelachsen-Poti nehmen.</td>
+    </tr>
+    </tbody>
+  </table></div>
+</section>
+
+<!-- ============ TASTER ============ -->
+<section>
+  <h2>Taster</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Bild</th><th>Bauteil</th><th>Betätigung und Lebensdauer</th><th>Maße und Pins</th><th>Preis</th><th>Hinweise</th></tr></thead>
+    <tbody>
+    <tr>
+      <td class="img"><svg viewBox="0 0 160 130" role="img" aria-label="Zeichnung 12 mal 12 Millimeter Taster mit Stößel">
+        <rect x="6" y="14" width="76" height="76" rx="3" fill="var(--body)"/>
+        <rect x="26" y="34" width="36" height="36" rx="2" fill="var(--metal-dark)"/>
+        <circle cx="13" cy="21" r="2.5" fill="var(--metal)"/><circle cx="75" cy="21" r="2.5" fill="var(--metal)"/><circle cx="13" cy="83" r="2.5" fill="var(--metal)"/><circle cx="75" cy="83" r="2.5" fill="var(--metal)"/>
+        <rect x="96" y="70" width="56" height="22" rx="2" fill="var(--body)"/>
+        <rect x="114" y="46" width="20" height="24" fill="var(--metal-dark)"/>
+        <rect x="99" y="92" width="3" height="14" fill="var(--pin)"/><rect x="146" y="92" width="3" height="14" fill="var(--pin)"/>
+        <text class="cap" x="6" y="124">oben</text><text class="cap" x="96" y="124">seitlich</text>
+      </svg></td>
+      <td><span class="tag rec">Empfehlung · im Layout</span><span class="pn">B3F-4050</span><span class="mf">Omron, 12 × 12 mm, erhabener Stößel für Kappe · SW1 PLAY, SW2 REC, SW3 SHIFT</span></td>
+      <td><ul><li>Betätigungskraft <b class="num">1,27 N</b> (130 gf)</li><li><span class="num">3.000.000</span> Zyklen</li><li>leicht, gut für schnelles Spielen</li></ul></td>
+      <td><ul><li>Höhe 7,3 mm</li><li>4 Pins, Raster 12,5 × 5,0 mm</li><li>Bohrung Ø 1,2 mm</li></ul></td>
+      <td class="num">LCSC 0,139 $ (150) · 7.665 Stück</td>
+      <td class="note">Große Pins, für Anfänger am einfachsten zu löten. Lage der Positionierzapfen am Muster messen.</td>
+    </tr>
+    <tr>
+      <td class="img"><svg viewBox="0 0 160 130" role="img" aria-label="Zeichnung 12 mal 12 Millimeter Taster mit festerem Druckpunkt">
+        <rect x="6" y="14" width="76" height="76" rx="3" fill="var(--body)"/>
+        <rect x="26" y="34" width="36" height="36" rx="2" fill="var(--metal-dark)"/>
+        <circle cx="13" cy="21" r="2.5" fill="var(--metal)"/><circle cx="75" cy="21" r="2.5" fill="var(--metal)"/><circle cx="13" cy="83" r="2.5" fill="var(--metal)"/><circle cx="75" cy="83" r="2.5" fill="var(--metal)"/>
+        <rect x="96" y="70" width="56" height="22" rx="2" fill="var(--body)"/>
+        <rect x="114" y="46" width="20" height="24" fill="var(--metal-dark)"/>
+        <path d="M108 40 l6 6 m18 0 l6 -6" stroke="var(--alt)" stroke-width="2.5" fill="none"/>
+        <rect x="99" y="92" width="3" height="14" fill="var(--pin)"/><rect x="146" y="92" width="3" height="14" fill="var(--pin)"/>
+        <text class="cap" x="6" y="124">oben</text><text class="cap" x="96" y="124">seitlich</text>
+      </svg></td>
+      <td><span class="tag alt">Alternative · fester</span><span class="pn">B3F-4055</span><span class="mf">Omron, 12 × 12 mm, erhabener Stößel</span></td>
+      <td><ul><li>Betätigungskraft <b class="num">2,55 N</b> (260 gf), deutlicher Druckpunkt</li><li><span class="num">1.000.000</span> Zyklen</li></ul></td>
+      <td>wie B3F-4050, gleicher Footprint</td>
+      <td class="num">Preis nicht ermittelt</td>
+      <td class="note">Wenn sich die Taster „klickiger“ anfühlen sollen. Ohne Layoutänderung tauschbar.</td>
+    </tr>
+    <tr>
+      <td class="img"><svg viewBox="0 0 160 130" role="img" aria-label="Zeichnung 6 mal 6 Millimeter Taster mit erhabenem Stößel">
+        <rect x="20" y="28" width="48" height="48" rx="2" fill="var(--body)"/>
+        <rect x="34" y="42" width="20" height="20" rx="1.5" fill="var(--metal-dark)"/>
+        <rect x="14" y="22" width="5" height="10" fill="var(--pin)"/><rect x="69" y="22" width="5" height="10" fill="var(--pin)"/><rect x="14" y="72" width="5" height="10" fill="var(--pin)"/><rect x="69" y="72" width="5" height="10" fill="var(--pin)"/>
+        <rect x="104" y="74" width="40" height="16" rx="2" fill="var(--body)"/>
+        <rect x="116" y="52" width="16" height="22" fill="var(--metal-dark)"/>
+        <rect x="106" y="90" width="3" height="14" fill="var(--pin)"/><rect x="139" y="90" width="3" height="14" fill="var(--pin)"/>
+        <text class="cap" x="8" y="124">oben</text><text class="cap" x="98" y="124">seitlich</text>
+      </svg></td>
+      <td><span class="tag rec">Empfehlung · neu</span><span class="pn">B3F-1052</span><span class="mf">Omron, 6 × 6 mm, erhabener Stößel für Kappe · SW4 CHAOS</span></td>
+      <td><ul><li>Betätigungskraft <b class="num">1,47 N</b> (Typcode -52; Händlerangaben teils widersprüchlich)</li><li>Lebensdauer: nicht geprüft (B3F-1002 mit gleicher Kraft: 300.000)</li></ul></td>
+      <td><ul><li>Höhe 7,3 mm (6 × 6 × 7,3)</li><li>4 Pins, Raster 6,5 × 4,5 mm, wie B3F-1002</li></ul></td>
+      <td class="num">um 0,22 $ (Octopart-Listenpreis, Händler unklar)</td>
+      <td class="note">Ersetzt den B3F-1002 aus Rev 2.4: gleicher Footprint, aber mit Stößel für eine Kappe. Dann ist CHAOS gleich hoch wie die anderen Taster und farbig markiert.</td>
+    </tr>
+    </tbody>
+  </table></div>
+</section>
+
+<!-- ============ KAPPEN ============ -->
+<section>
+  <h2>Tastenkappen</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Bild</th><th>Bauteil</th><th>Einsatz</th><th>Maße</th><th>Preis</th><th>Hinweise</th></tr></thead>
+    <tbody>
+    <tr>
+      <td class="img"><svg viewBox="0 0 160 130" role="img" aria-label="Zeichnung zwei quadratische Tastenkappen, schwarz und rot">
+        <rect x="8" y="22" width="62" height="62" rx="5" fill="var(--cap-black)"/>
+        <rect x="14" y="28" width="50" height="50" rx="4" fill="var(--knob-hi)" opacity=".18"/>
+        <rect x="88" y="22" width="62" height="62" rx="5" fill="var(--cap-red)"/>
+        <rect x="94" y="28" width="50" height="50" rx="4" fill="#ffffff" opacity=".14"/>
+        <text class="cap" x="8" y="104">B32-1310</text><text class="cap" x="88" y="104">B32-1380</text>
+      </svg></td>
+      <td><span class="tag rec">Empfehlung</span><span class="pn">B32-1310 · B32-1380</span><span class="mf">Omron B32, 12 × 12 mm, schwarz bzw. rot</span></td>
+      <td>schwarz: PLAY und SHIFT · rot: REC (passt zur roten REC-LED)</td>
+      <td class="num">12 × 12 mm (± 0,15)</td>
+      <td class="num">RS UK 0,32 £ (5–120) · 0,304 £ (ab 125)</td>
+      <td class="note">Laut Omron für B3F mit erhabenem Stößel gebaut. Günstiger Ersatz: Tayda A-5566 grau, 0,08 $.</td>
+    </tr>
+    <tr>
+      <td class="img"><svg viewBox="0 0 160 130" role="img" aria-label="Zeichnung kleine gelbe Tastenkappe">
+        <rect x="46" y="30" width="44" height="44" rx="4" fill="var(--cap-yellow)"/>
+        <rect x="51" y="35" width="34" height="34" rx="3" fill="#ffffff" opacity=".18"/>
+        <text class="cap" x="46" y="104">B32-1030</text>
+      </svg></td>
+      <td><span class="tag rec">Empfehlung · neu</span><span class="pn">B32-1030</span><span class="mf">Omron B32, 4 × 4 mm, gelb</span></td>
+      <td>CHAOS (SW4). Gelb, damit er sich von REC unterscheidet</td>
+      <td class="num">4 × 4 mm (± 0,15)</td>
+      <td class="num">Preis nicht ermittelt</td>
+      <td class="note">Gleiche Serie gibt es in Rot (B32-1080) und sieben weiteren Farben. Passt nur auf die 6 × 6-Typen mit erhabenem Stößel.</td>
+    </tr>
+    </tbody>
+  </table></div>
+</section>
+
+<footer>
+  <p>Vor der Serienbestellung je Typ ein Muster bestellen und Pinabstände, Haltelaschen und Knopfsitz mit der Schieblehre gegen die Footprints prüfen. Lagerstände ändern sich täglich.</p>
+  <ol>
+    <li><a href="https://www.mouser.com/en/ProductDetail/688-RK09L1140A2U">Mouser RK09L1140A2U</a> · <a href="https://uk.rs-online.com/web/p/potentiometers/1728073">RS RK09L1140A2U</a> · <a href="https://tencell.com/product_images/Datasheets/RK09L%20Series%20Datasheet.pdf">Alps RK09L Datenblatt</a></li>
+    <li><a href="https://www.mouser.com/datasheet/2/307/B32_datasheet-1189369.pdf">Omron B32 Datenblatt (Kappen)</a> · <a href="https://octopart.com/part/omron/B3F-1052">Octopart B3F-1052</a> · <a href="https://octopart.com/part/omron/B3F-4050">Octopart B3F-4050</a></li>
+    <li>Weitere Werte (RD901F, PTV09A, A-5371, T18, B3F-4050/-4055, Preise): Bauteilrecherche vom 04.11.2026, Datei bauteile/BAUTEILE_RECHERCHE.md mit Quellenverzeichnis</li>
+  </ol>
+</footer>
+</div>

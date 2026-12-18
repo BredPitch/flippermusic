@@ -1,0 +1,41 @@
+== R9 / VPOT (4 Potis parallel, R9 1k +-1 %)
+3V3=3.25 V  Poti -20 %  VPOT=2.167 V  App-Endwert ~119.6  ueber 2,5 V: False
+3V3=3.25 V  Poti -10 %  VPOT=2.250 V  App-Endwert ~124.2  ueber 2,5 V: False
+3V3=3.25 V  Poti +0 %  VPOT=2.321 V  App-Endwert ~127.0  ueber 2,5 V: False
+3V3=3.25 V  Poti +10 %  VPOT=2.383 V  App-Endwert ~127.0  ueber 2,5 V: False
+3V3=3.25 V  Poti +20 %  VPOT=2.438 V  App-Endwert ~127.0  ueber 2,5 V: False
+3V3=3.30 V  Poti -20 %  VPOT=2.200 V  App-Endwert ~121.4  ueber 2,5 V: False
+3V3=3.30 V  Poti -10 %  VPOT=2.285 V  App-Endwert ~126.1  ueber 2,5 V: False
+3V3=3.30 V  Poti +0 %  VPOT=2.357 V  App-Endwert ~127.0  ueber 2,5 V: False
+3V3=3.30 V  Poti +10 %  VPOT=2.420 V  App-Endwert ~127.0  ueber 2,5 V: False
+3V3=3.30 V  Poti +20 %  VPOT=2.475 V  App-Endwert ~127.0  ueber 2,5 V: False
+3V3=3.35 V  Poti -20 %  VPOT=2.233 V  App-Endwert ~123.3  ueber 2,5 V: False
+3V3=3.35 V  Poti -10 %  VPOT=2.319 V  App-Endwert ~127.0  ueber 2,5 V: False
+3V3=3.35 V  Poti +0 %  VPOT=2.393 V  App-Endwert ~127.0  ueber 2,5 V: False
+3V3=3.35 V  Poti +10 %  VPOT=2.457 V  App-Endwert ~127.0  ueber 2,5 V: False
+3V3=3.35 V  Poti +20 %  VPOT=2.513 V  App-Endwert ~127.0  ueber 2,5 V: True
+Strom R9: 0.9428571428571428 mA
+
+== LM386-Eingang
+Teiler AIN/PA7 = 0.0429; Vollaussteuerung +-1,65 V -> +-70.8 mV (Grenze +-400 mV, Reserve x5.6)
+Schaltflanke 0->3,3 V an PA7 (Worst Case) -> 142 mV
+Ausgang (Gain 20): 1.42 Vpk -> an 8 Ohm 125 mW Sinus-Aequivalent
+Tiefpass R6||R7||Rin=2017 Ohm, C2 10 nF -> fc=7891 Hz; 250 kHz gedaempft um 30.0 dB
+250-kHz-Traegerrest an Pin 3 ~2.8 mV, am Ausgang ~57 mV
+Hochpass C1 1 uF: 3.2 Hz; Hochpass C6 220 uF an 8 Ohm: 90 Hz
+Spiegel von 3000 Hz bei 12625 Hz: RC -5.5 dB, Halteglied -13.0 dB
+Spiegel von 5000 Hz bei 10625 Hz: RC -4.5 dB, Halteglied -8.1 dB
+Spiegel von 7000 Hz bei 8625 Hz: RC -3.4 dB, Halteglied -4.9 dB
+
+== Aufnahme-Latenz (Ringpuffer 1024, Render-Thread fuellt ab 64 frei)
+BPM 60: Schritt 250.0 ms, Pufferlatenz 61.4 ms = 0.25 Schritte
+BPM 60: Schritt 250.0 ms, Pufferlatenz 65.5 ms = 0.26 Schritte
+BPM 120: Schritt 125.0 ms, Pufferlatenz 61.4 ms = 0.49 Schritte
+BPM 120: Schritt 125.0 ms, Pufferlatenz 65.5 ms = 0.52 Schritte
+BPM 180: Schritt 83.3 ms, Pufferlatenz 61.4 ms = 0.74 Schritte
+BPM 180: Schritt 83.3 ms, Pufferlatenz 65.5 ms = 0.79 Schritte
+BPM 240: Schritt 62.5 ms, Pufferlatenz 61.4 ms = 0.98 Schritte
+BPM 240: Schritt 62.5 ms, Pufferlatenz 65.5 ms = 1.05 Schritte
+BPM 90: Anteil falsch quantisierter Anschlaege bei gleichverteiltem Zeitpunkt: 39 %; Anschlag 0-20 ms nach Schrittbeginn -> Schritt +0
+BPM 120: Anteil falsch quantisierter Anschlaege bei gleichverteiltem Zeitpunkt: 51 %; Anschlag 0-20 ms nach Schrittbeginn -> Schritt +1
+BPM 180: Anteil falsch quantisierter Anschlaege bei gleichverteiltem Zeitpunkt: 76 %; Anschlag 0-20 ms nach Schrittbeginn -> Schritt +1

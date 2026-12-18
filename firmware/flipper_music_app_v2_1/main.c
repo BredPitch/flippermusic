@@ -1,0 +1,1326 @@
+/**
+ * Music Studio - Bedienung und Anzeige
+ *
+ * Seiten (Back kurz = naechste Seite, Back halten = beenden):
+ *   DRUMS  - Sequencer: </> Schritt, ^/v Spur, OK Schritt setzen, OK halten Start/Stop
+ *   SYNTH  - OK halten = Ton, ^/v Halbton, </> Oktave
+ *   KIT    - je Drum-Spur Tune, Decay und Klangquelle (eingebaut oder WAV-Sample von der SD-Karte)
+ *   FX     - Delay (taktsynchron, Feedback), Drive, Crush, Swing, Glide, Env-Mod
+ *   SOUND  - Einstellungen: ^/v Eintrag, </> Wert
+ *   CHAOS  - Chaos-Modus: Quellen und Effekte waehlen, Pegelanzeige IR/Funk
+ * SHIFT gehalten: die 4 Potis steuern eine zweite Ebene je Seite (Anzeige unten). Ein Poti
+ *          uebernimmt erst, wenn es bewegt wird (kein Sprung beim Umschalten).
+ * Shield:  PLAY Start/Stop, REC Aufnahme an/aus, SHIFT halten = Zweitfunktion,
+ *          4 Potis FILTER / RESONANCE / ATTACK / RELEASE (wirken live)
+ *          Rev 2.4: CHAOS = Chaos-Modus an/aus, SHIFT + CHAOS = Notaus (Chaos aus, Zufall verworfen)
+ */
+#include "music_studio.h"
+
+#include <gui/elements.h>
+#include <notification/notification_messages.h>
+#include "ms_math.h"
+#include <stdio.h>
+#include <lib/infrared/encoder_decoder/infrared.h>
+#include <dialogs/dialogs.h>
+#include <storage/storage.h>
+
+#define SAMPLE_DIR EXT_PATH("apps_data/music_studio/samples")
+
+typedef enum {
+    PageDrums,
+    PageSynth,
+    PageKit,
+    PageFx,
+    PageSound,
+    PageChaos,
+    PageCount,
+} Page;
+
+typedef enum {
+    FxItemDelay,
+    FxItemFeedback,
+    FxItemDelayMix,
+    FxItemDrive,
+    FxItemCrush,
+    FxItemSwing,
+    FxItemGlide,
+    FxItemEnvMod,
+    FxItemCount,
+} FxItem;
+
+typedef enum {
+    KitColTune,
+    KitColDecay,
+    KitColSound,
+    KitColCount,
+} KitCol;
+
+typedef enum {
+    ChaosItemOn,
+    ChaosItemIr,
+    ChaosItemRf,
+    ChaosItemRandom,
+    ChaosItemVibro,
+    ChaosItemLed,
+    ChaosItemDepth,
+    ChaosItemKeep,
+    ChaosItemDrop,
+    ChaosItemCount,
+} ChaosItem;
+
+typedef enum {
+    ItemWave,
+    ItemVolume,
+    ItemDecay,
+    ItemSustain,
+    ItemTempo,
+    ItemFilter,
+    ItemResonance,
+    ItemAttack,
+    ItemRelease,
+    ItemPots,
+    ItemOutput,
+    ItemPower,
+    ItemCount,
+} SoundItem;
+
+typedef struct {
+    Gui* gui;
+    ViewPort* view_port;
+    FuriMessageQueue* input_queue;
+    FuriMutex* mutex;
+    MsEngine* engine;
+    MsShield* shield;
+    MsParams params;
+    MsPattern pattern;
+
+    Page page;
+    uint8_t cursor_step;
+    uint8_t cursor_track;
+    uint8_t note; /* MIDI-Note des Live-Synths */
+    bool note_held;
+    bool rec;
+    bool shift_shield;
+    MsButtons buttons_prev;
+    bool pots_on;
+    uint8_t pots[4];
+    MsOutput output;
+    bool output_ok;
+    bool power_5v;
+    uint8_t sound_sel;
+    bool running;
+    char toast[28];
+    uint32_t toast_until;
+    uint32_t sig_seq_seen; /* zuletzt angezeigtes Chaos-Signal */
+    /* Poti-Ebenen: ein Poti wirkt erst, wenn es nach dem Umschalten bewegt wurde */
+    uint8_t pot_ref[4];
+    bool pot_caught[4];
+    /* FX / KIT */
+    uint8_t fx_sel;
+    uint8_t kit_row;
+    uint8_t kit_col;
+    int8_t kit_load; /* Spur, fuer die der Dateidialog geoeffnet werden soll, -1 = keiner */
+    char smp_name[MS_TRACKS - 1][14];
+    char smp_last[64]; /* zuletzt gewaehlte Datei, Startpunkt fuer den naechsten Dialog */
+    uint32_t sig_until;
+    /* Chaos */
+    MsChaos* chaos;
+    NotificationApp* notif;
+    uint8_t chaos_sel;
+    int8_t fx_last_step;
+    uint32_t vibro_off_at;
+    uint32_t led_off_at;
+} App;
+
+static const char* const track_names[MS_TRACKS] = {"Kick", "Snare", "HiHat", "Clap", "Synth"};
+static const char* const track_letters[MS_TRACKS] = {"K", "S", "H", "C", "Y"};
+static const char* const wave_names[MsWaveCount] = {"Sine", "Square", "Saw", "Triangle"};
+static const char* const note_names[12] =
+    {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+
+static void toast(App* app, const char* text) {
+    strlcpy(app->toast, text, sizeof(app->toast));
+    app->toast_until = furi_get_tick() + furi_ms_to_ticks(1800);
+}
+
+static void note_text(uint8_t note, char* buf, size_t len) {
+    snprintf(buf, len, "%s%d", note_names[note % 12], (int)(note / 12) - 1);
+}
+
+/* ------------------------------------------------------------------ Audio-Ausgabe */
+static void apply_output(App* app) {
+    ms_engine_stop(app->engine);
+    if(app->output == MsOutputShield) {
+        app->power_5v = ms_shield_enable_5v(app->shield);
+    }
+    app->output_ok = ms_engine_start(app->engine, app->output);
+    if(!app->output_ok) toast(app, "Speaker busy");
+}
+
+static void toggle_play(App* app) {
+    if(ms_engine_is_playing(app->engine)) {
+        ms_engine_send(app->engine, MsEvStop, 0, 0);
+    } else {
+        ms_engine_send(app->engine, MsEvPlay, 0, 0);
+    }
+}
+
+static void toggle_rec(App* app) {
+    app->rec = !app->rec;
+    ms_shield_set_rec_led(app->shield, app->rec);
+    toast(app, app->rec ? "Record on" : "Record off");
+}
+
+/* Live-Anschlag auf Spur t; bei laufender Aufnahme wird er in das Pattern geschrieben */
+static void hit_track(App* app, uint8_t t, uint8_t note) {
+    const int8_t rs = app->rec ? ms_engine_record_step(app->engine) : -1;
+    if(t < MS_TRACK_SYN) {
+        ms_engine_send(app->engine, MsEvDrum, t, 0);
+        if(rs >= 0) app->pattern.steps[t][rs] = true;
+    } else if(rs >= 0) {
+        app->pattern.notes[rs] = note;
+    }
+}
+
+/* ------------------------------------------------------------------ Chaos */
+static void fx_off(App* app) {
+    if(app->vibro_off_at) {
+        notification_message(app->notif, &sequence_reset_vibro);
+        app->vibro_off_at = 0;
+    }
+    if(app->led_off_at) {
+        notification_message(app->notif, &sequence_reset_rgb);
+        app->led_off_at = 0;
+    }
+}
+
+static void chaos_drop(App* app) {
+    for(size_t t = 0; t < MS_TRACK_SYN; t++)
+        for(size_t i = 0; i < MS_STEPS; i++) app->pattern.flip[t][i] = false;
+    for(size_t i = 0; i < MS_STEPS; i++) app->pattern.chaos_notes[i] = MS_NO_NOTE;
+}
+
+/* Zufalls-Aenderungen fest ins Pattern uebernehmen */
+static void chaos_keep(App* app) {
+    MsPattern* pat = &app->pattern;
+    for(uint8_t t = 0; t < MS_TRACK_SYN; t++)
+        for(uint8_t i = 0; i < MS_STEPS; i++) pat->steps[t][i] = ms_step_on(pat, &app->params, t, i);
+    for(uint8_t i = 0; i < MS_STEPS; i++) pat->notes[i] = ms_step_note(pat, &app->params, i);
+    chaos_drop(app);
+}
+
+/* Funk und Infrarot passend zu den Schaltern starten/stoppen */
+static void apply_chaos(App* app) {
+    if(!ms_chaos_update_radio(app->chaos)) {
+        app->params.chaos_rf = false;
+        toast(app, "Radio 433 unavailable");
+    }
+    if(!ms_chaos_update_ir(app->chaos)) {
+        app->params.chaos_ir = false;
+        toast(app, "Infrared is busy");
+    }
+    if(!app->params.chaos_on) fx_off(app);
+}
+
+static void toggle_chaos(App* app, bool panic) {
+    if(panic) {
+        app->params.chaos_on = false;
+        chaos_drop(app);
+        toast(app, "Panic: chaos off");
+    } else {
+        app->params.chaos_on = !app->params.chaos_on;
+        toast(app, app->params.chaos_on ? "CHAOS on" : "Chaos off");
+    }
+    apply_chaos(app);
+}
+
+/* Vibration und RGB-LED im Takt der hoerbaren Schritte */
+static void fx_tick(App* app) {
+    const uint32_t now = furi_get_tick();
+    if(app->vibro_off_at && (int32_t)(now - app->vibro_off_at) >= 0) {
+        notification_message(app->notif, &sequence_reset_vibro);
+        app->vibro_off_at = 0;
+    }
+    if(app->led_off_at && (int32_t)(now - app->led_off_at) >= 0) {
+        notification_message(app->notif, &sequence_reset_rgb);
+        app->led_off_at = 0;
+    }
+    const int8_t st = ms_engine_current_step(app->engine);
+    if(st == app->fx_last_step) return;
+    app->fx_last_step = st;
+    if(st < 0 || !app->params.chaos_on) return;
+    const MsPattern* pat = &app->pattern;
+    const MsParams* p = &app->params;
+    if(p->chaos_vibro && ms_step_on(pat, p, 0, st)) {
+        notification_message(app->notif, &sequence_set_vibro_on);
+        app->vibro_off_at = now + furi_ms_to_ticks(35);
+    }
+    if(p->chaos_led) {
+        static const NotificationSequence seq_white = {
+            &message_red_255, &message_green_255, &message_blue_255, &message_do_not_reset, NULL};
+        const NotificationSequence* seq = NULL;
+        if(ms_step_on(pat, p, 0, st))
+            seq = &sequence_set_only_red_255;
+        else if(ms_step_on(pat, p, 1, st))
+            seq = &sequence_set_only_green_255;
+        else if(ms_step_on(pat, p, 3, st))
+            seq = &seq_white;
+        else if(ms_step_on(pat, p, 2, st))
+            seq = &sequence_set_only_blue_255;
+        if(seq) {
+            notification_message(app->notif, seq);
+            app->led_off_at = now + furi_ms_to_ticks(50);
+        }
+    }
+}
+
+/* ------------------------------------------------------------------ Eingaben */
+static bool is_step(const InputEvent* ev) {
+    return ev->type == InputTypeShort || ev->type == InputTypeRepeat;
+}
+
+static void input_drums(App* app, const InputEvent* ev) {
+    const bool shift = app->shift_shield;
+    if(ev->key == InputKeyLeft && is_step(ev)) {
+        if(shift) {
+            app->params.bpm = MAX(MS_BPM_MIN, app->params.bpm - 5);
+        } else {
+            app->cursor_step = (app->cursor_step + MS_STEPS - 1) % MS_STEPS;
+        }
+    } else if(ev->key == InputKeyRight && is_step(ev)) {
+        if(shift) {
+            app->params.bpm = MIN(MS_BPM_MAX, app->params.bpm + 5);
+        } else {
+            app->cursor_step = (app->cursor_step + 1) % MS_STEPS;
+        }
+    } else if(ev->key == InputKeyUp && is_step(ev)) {
+        app->cursor_track = (app->cursor_track + MS_TRACKS - 1) % MS_TRACKS;
+    } else if(ev->key == InputKeyDown && is_step(ev)) {
+        app->cursor_track = (app->cursor_track + 1) % MS_TRACKS;
+    } else if(
+        ev->key == InputKeyOk && ev->type == InputTypePress && app->rec && !shift &&
+        ms_engine_is_playing(app->engine)) {
+        hit_track(app, app->cursor_track, app->note); /* live einspielen: Zeitpunkt des Drucks zaehlt */
+    } else if(ev->key == InputKeyOk && ev->type == InputTypeShort) {
+        const uint8_t t = app->cursor_track, s = app->cursor_step;
+        if(shift) { /* SHIFT + OK: Spur leeren */
+            for(size_t i = 0; i < MS_STEPS; i++) {
+                if(t < MS_TRACK_SYN)
+                    app->pattern.steps[t][i] = false;
+                else
+                    app->pattern.notes[i] = MS_NO_NOTE;
+            }
+            toast(app, "Track cleared");
+        } else if(app->rec && ms_engine_is_playing(app->engine)) {
+            /* schon beim Druck aufgenommen */
+        } else if(t < MS_TRACK_SYN) {
+            app->pattern.steps[t][s] = !app->pattern.steps[t][s];
+            if(app->pattern.steps[t][s]) ms_engine_send(app->engine, MsEvDrum, t, 0);
+        } else {
+            app->pattern.notes[s] = (app->pattern.notes[s] == MS_NO_NOTE) ? app->note : MS_NO_NOTE;
+        }
+    } else if(ev->key == InputKeyOk && ev->type == InputTypeLong) {
+        toggle_play(app);
+    }
+}
+
+static void input_synth(App* app, const InputEvent* ev) {
+    const bool shift = app->shift_shield;
+    if(ev->key == InputKeyOk) {
+        if(ev->type == InputTypePress) {
+            app->note_held = true;
+            ms_engine_send(app->engine, MsEvNoteOn, app->note, 0);
+            if(app->rec) hit_track(app, MS_TRACK_SYN, app->note);
+        } else if(ev->type == InputTypeRelease) {
+            app->note_held = false;
+            ms_engine_send(app->engine, MsEvNoteOff, 0, 0);
+        }
+        return;
+    }
+    if(!is_step(ev)) return;
+    int n = app->note;
+    if(ev->key == InputKeyUp) {
+        if(shift)
+            app->params.wave = (app->params.wave + 1) % MsWaveCount;
+        else
+            n += 1;
+    } else if(ev->key == InputKeyDown) {
+        if(shift)
+            app->params.wave = (app->params.wave + MsWaveCount - 1) % MsWaveCount;
+        else
+            n -= 1;
+    } else if(ev->key == InputKeyRight) {
+        n += 12;
+    } else if(ev->key == InputKeyLeft) {
+        n -= 12;
+    }
+    if(n < 24) n = 24;
+    if(n > 96) n = 96;
+    if(n != app->note) {
+        app->note = (uint8_t)n;
+        /* Note gehalten: Tonhoehe gleitend aendern (Legato) */
+        if(app->note_held) ms_engine_send(app->engine, MsEvNoteOn, app->note, 1);
+    }
+}
+
+static uint8_t* item_value(App* app, SoundItem it) {
+    switch(it) {
+    case ItemVolume:
+        return (uint8_t*)&app->params.volume;
+    case ItemDecay:
+        return (uint8_t*)&app->params.decay;
+    case ItemSustain:
+        return (uint8_t*)&app->params.sustain;
+    case ItemFilter:
+        return (uint8_t*)&app->params.filter;
+    case ItemResonance:
+        return (uint8_t*)&app->params.resonance;
+    case ItemAttack:
+        return (uint8_t*)&app->params.attack;
+    case ItemRelease:
+        return (uint8_t*)&app->params.release;
+    default:
+        return NULL;
+    }
+}
+
+static void input_sound(App* app, const InputEvent* ev) {
+    if(!is_step(ev)) return;
+    if(ev->key == InputKeyUp) {
+        app->sound_sel = (app->sound_sel + ItemCount - 1) % ItemCount;
+        return;
+    }
+    if(ev->key == InputKeyDown) {
+        app->sound_sel = (app->sound_sel + 1) % ItemCount;
+        return;
+    }
+    int dir = 0;
+    if(ev->key == InputKeyRight) dir = 1;
+    if(ev->key == InputKeyLeft) dir = -1;
+    if(ev->key == InputKeyOk) dir = 1;
+    if(dir == 0) return;
+    const SoundItem it = (SoundItem)app->sound_sel;
+    const int stepw = (ev->type == InputTypeRepeat) ? 8 : 4;
+    const bool toggle_item = (it == ItemWave || it == ItemPots || it == ItemOutput || it == ItemPower);
+    if(toggle_item && ev->type != InputTypeShort) return;
+    switch(it) {
+    case ItemWave:
+        app->params.wave = (app->params.wave + MsWaveCount + dir) % MsWaveCount;
+        break;
+    case ItemTempo:
+        app->params.bpm = (uint8_t)CLAMP(app->params.bpm + dir * 5, MS_BPM_MAX, MS_BPM_MIN);
+        break;
+    case ItemPots:
+        app->pots_on = !app->pots_on;
+        break;
+    case ItemOutput:
+        app->output = (app->output == MsOutputShield) ? MsOutputInternal : MsOutputShield;
+        apply_output(app);
+        break;
+    case ItemPower:
+        if(app->power_5v) {
+            app->power_5v = ms_shield_disable_5v(app->shield);
+            toast(app, app->power_5v ? "5V on (other app)" : "Pin 1 5V off");
+        } else {
+            app->power_5v = ms_shield_enable_5v(app->shield);
+            toast(app, app->power_5v ? "Pin 1 5V on" : "5V not available");
+        }
+        break;
+    default: {
+        if(app->pots_on && it >= ItemFilter && it <= ItemRelease) {
+            toast(app, "Value set by knob");
+            break;
+        }
+        uint8_t* v = item_value(app, it);
+        if(v) *v = (uint8_t)CLAMP((int)*v + dir * stepw, 127, 0);
+        break;
+    }
+    }
+}
+
+static void input_chaos(App* app, const InputEvent* ev) {
+    if(!is_step(ev)) return;
+    if(ev->key == InputKeyUp) {
+        app->chaos_sel = (app->chaos_sel + ChaosItemCount - 1) % ChaosItemCount;
+        return;
+    }
+    if(ev->key == InputKeyDown) {
+        app->chaos_sel = (app->chaos_sel + 1) % ChaosItemCount;
+        return;
+    }
+    int dir = 0;
+    if(ev->key == InputKeyRight || ev->key == InputKeyOk) dir = 1;
+    if(ev->key == InputKeyLeft) dir = -1;
+    if(dir == 0) return;
+    const ChaosItem it = (ChaosItem)app->chaos_sel;
+    if(it == ChaosItemDepth) {
+        const int stepw = (ev->type == InputTypeRepeat) ? 8 : 4;
+        app->params.chaos_depth = (uint8_t)CLAMP((int)app->params.chaos_depth + dir * stepw, 127, 0);
+        return;
+    }
+    if(ev->type != InputTypeShort) return;
+    MsParams* p = &app->params;
+    switch(it) {
+    case ChaosItemOn:
+        toggle_chaos(app, false);
+        return;
+    case ChaosItemIr:
+        p->chaos_ir = !p->chaos_ir;
+        break;
+    case ChaosItemRf:
+        p->chaos_rf = !p->chaos_rf;
+        break;
+    case ChaosItemRandom:
+        p->chaos_random = !p->chaos_random;
+        break;
+    case ChaosItemVibro:
+        p->chaos_vibro = !p->chaos_vibro;
+        break;
+    case ChaosItemLed:
+        p->chaos_led = !p->chaos_led;
+        break;
+    case ChaosItemKeep:
+        chaos_keep(app);
+        toast(app, "Random kept in pattern");
+        break;
+    case ChaosItemDrop:
+        chaos_drop(app);
+        toast(app, "Random discarded");
+        break;
+    default:
+        break;
+    }
+    apply_chaos(app);
+}
+
+static void input_fx(App* app, const InputEvent* ev) {
+    if(!is_step(ev)) return;
+    if(ev->key == InputKeyUp) {
+        app->fx_sel = (app->fx_sel + FxItemCount - 1) % FxItemCount;
+        return;
+    }
+    if(ev->key == InputKeyDown) {
+        app->fx_sel = (app->fx_sel + 1) % FxItemCount;
+        return;
+    }
+    int dir = 0;
+    if(ev->key == InputKeyRight || ev->key == InputKeyOk) dir = 1;
+    if(ev->key == InputKeyLeft) dir = -1;
+    if(!dir) return;
+    MsParams* p = &app->params;
+    if(app->fx_sel == FxItemDelay) {
+        if(ev->type == InputTypeShort) p->dly_time = (uint8_t)((p->dly_time + MS_DLY_TIMES + dir) % MS_DLY_TIMES);
+        return;
+    }
+    volatile uint8_t* v = NULL;
+    switch((FxItem)app->fx_sel) {
+    case FxItemFeedback:
+        v = &p->dly_fb;
+        break;
+    case FxItemDelayMix:
+        v = &p->dly_mix;
+        break;
+    case FxItemDrive:
+        v = &p->drive;
+        break;
+    case FxItemCrush:
+        v = &p->crush;
+        break;
+    case FxItemSwing:
+        v = &p->swing;
+        break;
+    case FxItemGlide:
+        v = &p->glide;
+        break;
+    default:
+        v = &p->envmod;
+        break;
+    }
+    const int stepw = (ev->type == InputTypeRepeat) ? 8 : 4;
+    *v = (uint8_t)CLAMP((int)*v + dir * stepw, 127, 0);
+}
+
+static void kit_preview(App* app) {
+    ms_engine_send(app->engine, MsEvDrum, app->kit_row, 0);
+}
+
+static void input_kit(App* app, const InputEvent* ev) {
+    if(ev->key == InputKeyOk && ev->type == InputTypeLong) {
+        toggle_play(app);
+        return;
+    }
+    if(!is_step(ev)) return;
+    MsParams* p = &app->params;
+    const uint8_t t = app->kit_row;
+    switch(ev->key) {
+    case InputKeyUp:
+        app->kit_row = (app->kit_row + MS_TRACK_SYN - 1) % MS_TRACK_SYN;
+        return;
+    case InputKeyDown:
+        app->kit_row = (app->kit_row + 1) % MS_TRACK_SYN;
+        return;
+    case InputKeyOk:
+        if(ev->type == InputTypeShort) app->kit_col = (app->kit_col + 1) % KitColCount;
+        return;
+    default:
+        break;
+    }
+    const int dir = (ev->key == InputKeyRight) ? 1 : -1;
+    if(app->kit_col == KitColTune) {
+        p->tune[t] = (int8_t)CLAMP((int)p->tune[t] + dir, 12, -12);
+        kit_preview(app);
+    } else if(app->kit_col == KitColDecay) {
+        const int stepw = (ev->type == InputTypeRepeat) ? 8 : 4;
+        p->ddecay[t] = (uint8_t)CLAMP((int)p->ddecay[t] + dir * stepw, 127, 0);
+        if(ev->type == InputTypeShort) kit_preview(app);
+    } else if(ev->type == InputTypeShort) {
+        if(dir > 0) {
+            app->kit_load = (int8_t)t; /* Dialog oeffnet die Hauptschleife (ohne gesperrte Anzeige) */
+        } else if(p->smp_len[t]) {
+            ms_engine_load_sample(app->engine, t, NULL);
+            app->smp_name[t][0] = 0;
+            toast(app, "Built-in sound");
+            kit_preview(app);
+        }
+    }
+}
+
+static void handle_input(App* app, const InputEvent* ev) {
+    if(ev->key == InputKeyBack) {
+        if(ev->type == InputTypeLong) {
+            app->running = false;
+        } else if(ev->type == InputTypeShort) {
+            if(app->note_held) {
+                app->note_held = false;
+                ms_engine_send(app->engine, MsEvNoteOff, 0, 0);
+            }
+            app->page = (Page)((app->page + 1) % PageCount);
+        }
+        return;
+    }
+    switch(app->page) {
+    case PageDrums:
+        input_drums(app, ev);
+        break;
+    case PageSynth:
+        input_synth(app, ev);
+        break;
+    case PageKit:
+        input_kit(app, ev);
+        break;
+    case PageFx:
+        input_fx(app, ev);
+        break;
+    case PageSound:
+        input_sound(app, ev);
+        break;
+    default:
+        input_chaos(app, ev);
+        break;
+    }
+}
+
+/* SHIFT-Ebene der Potis je Seite. i = Poti (0 FILTER, 1 RESONANCE, 2 ATTACK, 3 RELEASE), v = 0..127 */
+static void shift_pot(App* app, uint8_t i, uint8_t v) {
+    MsParams* p = &app->params;
+    switch(app->page) {
+    case PageSynth: {
+        int semi = (app->note - 24) % 12, oct = (app->note - 24) / 12;
+        if(i == 0) semi = v * 12 / 128;
+        if(i == 1) oct = v * 6 / 128;
+        if(i == 2) p->decay = v;
+        if(i == 3) p->sustain = v;
+        if(i < 2) {
+            const uint8_t n = (uint8_t)(24 + oct * 12 + semi);
+            if(n != app->note) {
+                app->note = n;
+                if(app->note_held) ms_engine_send(app->engine, MsEvNoteOn, app->note, 1);
+            }
+        }
+        break;
+    }
+    case PageDrums:
+    case PageKit: {
+        const uint8_t t = (app->page == PageKit) ? app->kit_row : app->cursor_track;
+        if(i == 0) {
+            if(t < MS_TRACK_SYN)
+                p->tune[t] = (int8_t)(v * 25 / 128 - 12);
+            else
+                p->glide = v;
+        }
+        if(i == 1) {
+            if(t < MS_TRACK_SYN)
+                p->ddecay[t] = v;
+            else
+                p->envmod = v;
+        }
+        if(i == 2) p->swing = v;
+        if(i == 3) p->bpm = (uint8_t)(MS_BPM_MIN + v * (MS_BPM_MAX - MS_BPM_MIN) / 127);
+        break;
+    }
+    case PageFx:
+        if(i == 0) p->dly_fb = v;
+        if(i == 1) p->dly_mix = v;
+        if(i == 2) p->drive = v;
+        if(i == 3) p->crush = v;
+        break;
+    case PageSound:
+        if(i == 0) p->volume = v;
+        if(i == 1) p->decay = v;
+        if(i == 2) p->sustain = v;
+        if(i == 3) p->glide = v;
+        break;
+    default:
+        if(i == 0) p->chaos_depth = v;
+        break;
+    }
+}
+
+/* Bezeichnungen der SHIFT-Potiebene fuer die Anzeige */
+static void shift_labels(App* app, const char* l[4]) {
+    static const char* const dash = "-";
+    l[0] = l[1] = l[2] = l[3] = dash;
+    switch(app->page) {
+    case PageSynth:
+        l[0] = "Note", l[1] = "Octave", l[2] = "Decay", l[3] = "Sustain";
+        break;
+    case PageDrums:
+    case PageKit: {
+        const uint8_t t = (app->page == PageKit) ? app->kit_row : app->cursor_track;
+        l[0] = (t < MS_TRACK_SYN) ? "Tune" : "Glide";
+        l[1] = (t < MS_TRACK_SYN) ? "Decay" : "EnvMod";
+        l[2] = "Swing", l[3] = "BPM";
+        break;
+    }
+    case PageFx:
+        l[0] = "Fdback", l[1] = "DlyMix", l[2] = "Drive", l[3] = "Crush";
+        break;
+    case PageSound:
+        l[0] = "Volume", l[1] = "Decay", l[2] = "Sustain", l[3] = "Glide";
+        break;
+    default:
+        l[0] = "Amount";
+        break;
+    }
+}
+
+/* Shield-Taster (Flanken) und Potis */
+static void poll_shield(App* app) {
+    uint8_t pots[4];
+    MsButtons b;
+    if(!ms_shield_poll(app->shield, pots, &b)) return;
+    memcpy(app->pots, pots, sizeof(pots));
+    if(b.shift != app->shift_shield) { /* Ebene gewechselt: Potis erst nach Bewegung uebernehmen */
+        for(size_t i = 0; i < 4; i++) {
+            app->pot_ref[i] = pots[i];
+            app->pot_caught[i] = false;
+        }
+    }
+    for(size_t i = 0; i < 4; i++) {
+        if(!app->pot_caught[i] && ms_abs((int)pots[i] - (int)app->pot_ref[i]) >= 4) app->pot_caught[i] = true;
+    }
+    if(app->pots_on) {
+        if(b.shift) {
+            for(uint8_t i = 0; i < 4; i++)
+                if(app->pot_caught[i]) shift_pot(app, i, pots[i]);
+        } else {
+            if(app->pot_caught[0]) app->params.filter = pots[0];
+            if(app->pot_caught[1]) app->params.resonance = pots[1];
+            if(app->pot_caught[2]) app->params.attack = pots[2];
+            if(app->pot_caught[3]) app->params.release = pots[3];
+        }
+    }
+    if(b.play && !app->buttons_prev.play) toggle_play(app);
+    if(b.rec && !app->buttons_prev.rec) toggle_rec(app);
+    if(b.chaos && !app->buttons_prev.chaos) toggle_chaos(app, b.shift);
+    app->shift_shield = b.shift;
+    app->buttons_prev = b;
+}
+
+/* ------------------------------------------------------------------ Anzeige */
+static void draw_header(Canvas* c, App* app, const char* title) {
+    canvas_set_font(c, FontPrimary);
+    canvas_draw_str(c, 0, 8, title);
+    canvas_set_font(c, FontSecondary);
+    char buf[16];
+    snprintf(buf, sizeof(buf), "%u BPM", app->params.bpm);
+    canvas_draw_str_aligned(c, 92, 1, AlignRight, AlignTop, buf);
+    if(ms_engine_is_playing(app->engine)) {
+        /* Play-Dreieck */
+        for(int i = 0; i < 4; i++) canvas_draw_line(c, 97 + i, 1 + i, 97 + i, 8 - i);
+    } else {
+        canvas_draw_box(c, 97, 2, 2, 6);
+        canvas_draw_box(c, 100, 2, 2, 6);
+    }
+    if(app->params.chaos_on && !app->rec) {
+        canvas_draw_frame(c, 105, 0, 23, 9);
+        canvas_draw_str(c, 107, 8, "CHS");
+    }
+    if(app->rec) {
+        canvas_draw_rbox(c, 105, 0, 23, 9, 2);
+        canvas_set_color(c, ColorWhite);
+        canvas_draw_str(c, 108, 8, "REC");
+        canvas_set_color(c, ColorBlack);
+    }
+    canvas_draw_line(c, 0, 10, 127, 10);
+}
+
+/* shift_text: Hinweis, solange SHIFT am Shield gehalten wird (NULL = keiner) */
+static void draw_footer(Canvas* c, App* app, const char* text, const char* shift_text) {
+    canvas_set_font(c, FontSecondary);
+    const bool toast_on = app->toast_until && furi_get_tick() < app->toast_until;
+    const char* inv = toast_on ? app->toast : ((app->shift_shield && shift_text) ? shift_text : NULL);
+    if(inv) {
+        canvas_draw_box(c, 0, 55, 128, 9);
+        canvas_set_color(c, ColorWhite);
+        canvas_draw_str_aligned(c, 64, 56, AlignCenter, AlignTop, inv);
+        canvas_set_color(c, ColorBlack);
+    } else if(text) {
+        canvas_draw_str_aligned(c, 64, 56, AlignCenter, AlignTop, text);
+    }
+}
+
+static void draw_drums(Canvas* c, App* app) {
+    draw_header(c, app, "DRUMS");
+    const int8_t play = ms_engine_current_step(app->engine);
+    canvas_set_font(c, FontSecondary);
+    for(uint8_t t = 0; t < MS_TRACKS; t++) {
+        const int y = 12 + t * 8;
+        canvas_draw_str(c, 1, y + 7, track_letters[t]);
+        for(uint8_t s = 0; s < MS_STEPS; s++) {
+            const int x = 11 + s * 7;
+            const MsPattern* pat = &app->pattern;
+            const bool base = (t < MS_TRACK_SYN) ? pat->steps[t][s] : (pat->notes[s] != MS_NO_NOTE);
+            const bool on = (t < MS_TRACK_SYN) ? ms_step_on(pat, &app->params, t, s) :
+                                                 (ms_step_note(pat, &app->params, s) != MS_NO_NOTE);
+            const bool changed = (on != base) ||
+                                 (t == MS_TRACK_SYN && on && ms_step_note(pat, &app->params, s) != pat->notes[s]);
+            if(on && changed) { /* vom Chaos-Zufall gesetzt: Rahmen mit Punkt */
+                canvas_draw_frame(c, x + 1, y + 1, 5, 5);
+                canvas_draw_dot(c, x + 3, y + 3);
+            } else if(changed) { /* vom Zufall entfernt: leer */
+            } else if(on)
+                canvas_draw_box(c, x + 1, y + 1, 5, 5);
+            else if(s % 4 == 0)
+                canvas_draw_frame(c, x + 1, y + 1, 5, 5);
+            else
+                canvas_draw_dot(c, x + 3, y + 3);
+            if(t == app->cursor_track && s == app->cursor_step) canvas_draw_frame(c, x, y, 7, 7);
+        }
+    }
+    if(play >= 0) canvas_draw_box(c, 11 + play * 7 + 1, 52, 5, 2);
+    char buf[32];
+    const uint8_t cur_note = ms_step_note(&app->pattern, &app->params, app->cursor_step);
+    if(app->cursor_track == MS_TRACK_SYN && cur_note != MS_NO_NOTE) {
+        char n[6];
+        note_text(cur_note, n, sizeof(n));
+        snprintf(buf, sizeof(buf), "%s %u: %s  OK hold=Play", track_names[app->cursor_track], app->cursor_step + 1, n);
+    } else {
+        snprintf(buf, sizeof(buf), "%s %u  OK hold=Play", track_names[app->cursor_track], app->cursor_step + 1);
+    }
+    draw_footer(c, app, buf, "SHIFT: <> Tempo  OK Clear");
+}
+
+static void draw_wave_icon(Canvas* c, uint8_t wave, int x0, int y0, int w, int h) {
+    canvas_draw_frame(c, x0, y0, w, h);
+    const int mid = y0 + h / 2, amp = h / 2 - 2;
+    int px = x0 + 1, py = mid;
+    for(int i = 0; i <= w - 3; i++) {
+        const float p = (float)i / (float)(w - 3) * 2.0f; /* zwei Perioden */
+        const float ph = p - (int)p;
+        float v;
+        switch(wave) {
+        case MsWaveSine:
+            v = ms_sinf(ph * 6.2831853f);
+            break;
+        case MsWaveSquare:
+            v = ph < 0.5f ? 1.0f : -1.0f;
+            break;
+        case MsWaveSaw:
+            v = 2.0f * ph - 1.0f;
+            break;
+        default:
+            v = ph < 0.5f ? 4.0f * ph - 1.0f : 3.0f - 4.0f * ph;
+            break;
+        }
+        const int x = x0 + 1 + i, y = mid - (int)(v * amp);
+        if(i) canvas_draw_line(c, px, py, x, y);
+        px = x;
+        py = y;
+    }
+}
+
+static void draw_synth(Canvas* c, App* app) {
+    draw_header(c, app, "SYNTH");
+    char buf[32];
+    note_text(app->note, buf, sizeof(buf));
+    /* Zeile 1 (y 13-37): Note + Wellenform | Wellen-Symbol | Huellkurve
+     * Zeile 2 (y 39-45): Filter- und Resonanz-Balken, Zeile 3 (y 47-54): Potis/manuell */
+    canvas_set_font(c, FontPrimary);
+    canvas_draw_str(c, 2, 24, buf);
+    if(app->note_held) canvas_draw_rframe(c, 0, 13, 31, 14, 2);
+    canvas_set_font(c, FontSecondary);
+    canvas_draw_str(c, 2, 35, wave_names[app->params.wave]);
+    draw_wave_icon(c, app->params.wave, 34, 13, 28, 18);
+    /* Huellkurve aus ATTACK / DECAY / SUSTAIN / RELEASE */
+    const int x0 = 66, y0 = 13, w = 62, h = 24;
+    canvas_draw_frame(c, x0, y0, w, h);
+    const int ya = y0 + 2, yb = y0 + h - 2;
+    const int ax = x0 + 1 + app->params.attack * 14 / 127;
+    const int dx = ax + 2 + app->params.decay * 12 / 127;
+    const int sy = yb - (yb - ya) * app->params.sustain / 127;
+    const int sx = x0 + w - 18;
+    const int rx = MIN(x0 + w - 2, sx + 2 + app->params.release * 14 / 127);
+    canvas_draw_line(c, x0 + 1, yb, ax, ya);
+    canvas_draw_line(c, ax, ya, dx, sy);
+    canvas_draw_line(c, dx, sy, sx, sy);
+    canvas_draw_line(c, sx, sy, rx, yb);
+    /* Filter-Balken */
+    canvas_draw_str(c, 2, 46, "F");
+    canvas_draw_frame(c, 9, 40, 52, 6);
+    canvas_draw_box(c, 10, 41, app->params.filter * 50 / 127, 4);
+    canvas_draw_str(c, 67, 46, "R");
+    canvas_draw_frame(c, 75, 40, 53, 6);
+    canvas_draw_box(c, 76, 41, app->params.resonance * 51 / 127, 4);
+    canvas_draw_str(c, 2, 54, app->pots_on ? "Knobs" : "manual");
+    draw_footer(c, app, "OK=Note ^v Pitch <> Oct", "SHIFT: ^v Waveform");
+}
+
+static void draw_sound(Canvas* c, App* app) {
+    draw_header(c, app, "SOUND");
+    canvas_set_font(c, FontSecondary);
+    const uint8_t rows = 4;
+    uint8_t first = 0;
+    if(app->sound_sel >= rows) first = app->sound_sel - rows + 1;
+    elements_scrollbar_pos(c, 127, 12, 42, app->sound_sel, ItemCount);
+    for(uint8_t r = 0; r < rows && first + r < ItemCount; r++) {
+        const SoundItem it = (SoundItem)(first + r);
+        const int y = 12 + r * 10;
+        char label[16], val[20];
+        val[0] = 0;
+        switch(it) {
+        case ItemWave:
+            strlcpy(label, "Waveform", sizeof(label));
+            strlcpy(val, wave_names[app->params.wave], sizeof(val));
+            break;
+        case ItemVolume:
+            strlcpy(label, "Volume", sizeof(label));
+            break;
+        case ItemDecay:
+            strlcpy(label, "Decay", sizeof(label));
+            break;
+        case ItemSustain:
+            strlcpy(label, "Sustain", sizeof(label));
+            break;
+        case ItemTempo:
+            strlcpy(label, "Tempo", sizeof(label));
+            snprintf(val, sizeof(val), "%u BPM", app->params.bpm);
+            break;
+        case ItemFilter:
+            strlcpy(label, "Filter", sizeof(label));
+            break;
+        case ItemResonance:
+            strlcpy(label, "Resonance", sizeof(label));
+            break;
+        case ItemAttack:
+            strlcpy(label, "Attack", sizeof(label));
+            break;
+        case ItemRelease:
+            strlcpy(label, "Release", sizeof(label));
+            break;
+        case ItemPots:
+            strlcpy(label, "Knobs", sizeof(label));
+            strlcpy(val, app->pots_on ? "on" : "off", sizeof(val));
+            break;
+        case ItemOutput:
+            strlcpy(label, "Output", sizeof(label));
+            strlcpy(val, app->output == MsOutputShield ? "Shield" : "Flipper", sizeof(val));
+            break;
+        default:
+            strlcpy(label, "5V Pin 1", sizeof(label));
+            strlcpy(val, app->power_5v ? "on" : "off", sizeof(val));
+            break;
+        }
+        if(!val[0]) {
+            uint8_t* v = item_value(app, it);
+            const bool from_pot = app->pots_on && it >= ItemFilter && it <= ItemRelease;
+            snprintf(val, sizeof(val), from_pot ? "%u knob" : "%u", v ? *v : 0);
+        }
+        if(it == app->sound_sel) {
+            canvas_draw_box(c, 0, y, 124, 10);
+            canvas_set_color(c, ColorWhite);
+        }
+        canvas_draw_str(c, 3, y + 8, label);
+        canvas_draw_str_aligned(c, 121, y + 1, AlignRight, AlignTop, val);
+        canvas_set_color(c, ColorBlack);
+    }
+    draw_footer(c, app, "^v Item  <> Value", "SHIFT+CHAOS = Panic");
+}
+
+/* Liste mit 4 sichtbaren Zeilen und Scrollbalken (FX) */
+static void draw_rows(Canvas* c, uint8_t sel, uint8_t count, const char* const* labels, char vals[][12]) {
+    const uint8_t rows = 4;
+    uint8_t first = 0;
+    if(sel >= rows) first = sel - rows + 1;
+    elements_scrollbar_pos(c, 127, 12, 42, sel, count);
+    for(uint8_t r = 0; r < rows && first + r < count; r++) {
+        const uint8_t it = first + r;
+        const int y = 12 + r * 10;
+        if(it == sel) {
+            canvas_draw_box(c, 0, y, 124, 10);
+            canvas_set_color(c, ColorWhite);
+        }
+        canvas_draw_str(c, 3, y + 8, labels[it]);
+        canvas_draw_str_aligned(c, 121, y + 1, AlignRight, AlignTop, vals[it]);
+        canvas_set_color(c, ColorBlack);
+    }
+}
+
+static void draw_fx(Canvas* c, App* app) {
+    draw_header(c, app, "FX");
+    canvas_set_font(c, FontSecondary);
+    static const char* const labels[FxItemCount] = {
+        "Delay", "Feedback", "Delay mix", "Drive", "Crush", "Swing", "Glide", "Env mod"};
+    static const char* const times[MS_DLY_TIMES] = {"off", "1/16", "1/8", "3/16", "1/4"};
+    const MsParams* p = &app->params;
+    char vals[FxItemCount][12];
+    strlcpy(vals[FxItemDelay], times[p->dly_time % MS_DLY_TIMES], sizeof(vals[0]));
+    const uint8_t nums[FxItemCount] = {0, p->dly_fb, p->dly_mix, p->drive, p->crush, p->swing, p->glide, p->envmod};
+    for(uint8_t i = 1; i < FxItemCount; i++) snprintf(vals[i], sizeof(vals[0]), "%u", nums[i]);
+    draw_rows(c, app->fx_sel, FxItemCount, labels, vals);
+    draw_footer(c, app, "^v Item  <> Value", "SHIFT+CHAOS = Panic");
+}
+
+static void draw_kit(Canvas* c, App* app) {
+    draw_header(c, app, "KIT");
+    canvas_set_font(c, FontSecondary);
+    const MsParams* p = &app->params;
+    static const int col_x[KitColCount] = {14, 40, 66}; /* linke Kante je Spalte */
+    static const int col_w[KitColCount] = {24, 24, 61};
+    canvas_draw_str(c, 16, 19, "Tune");
+    canvas_draw_str(c, 41, 19, "Decay");
+    canvas_draw_str(c, 68, 19, "Sound");
+    for(uint8_t t = 0; t < MS_TRACK_SYN; t++) {
+        const int y = 21 + t * 8;
+        canvas_draw_str(c, 2, y + 7, track_letters[t]);
+        char v[KitColCount][16];
+        snprintf(v[0], sizeof(v[0]), "%+d", p->tune[t]);
+        snprintf(v[1], sizeof(v[1]), "%u", p->ddecay[t]);
+        strlcpy(v[2], p->smp_len[t] ? app->smp_name[t] : "built-in", sizeof(v[2]));
+        for(uint8_t k = 0; k < KitColCount; k++) {
+            const bool sel = (t == app->kit_row && k == app->kit_col);
+            if(sel) {
+                canvas_draw_box(c, col_x[k], y, col_w[k], 9);
+                canvas_set_color(c, ColorWhite);
+            }
+            canvas_draw_str(c, col_x[k] + 2, y + 7, v[k]);
+            canvas_set_color(c, ColorBlack);
+        }
+        if(t == app->kit_row) canvas_draw_str(c, 8, y + 7, ">");
+    }
+    const char* hint = (app->kit_col == KitColSound) ? "OK Col > Load WAV < Off" : "OK Column  <> Value";
+    draw_footer(c, app, hint, "SHIFT+CHAOS = Panic");
+}
+
+/* SHIFT gehalten: Belegung der 4 Potis ueber der Hilfezeile einblenden */
+static void draw_shift_knobs(Canvas* c, App* app) {
+    if(!app->shift_shield || !app->pots_on) return;
+    const char* l[4];
+    shift_labels(app, l);
+    canvas_set_font(c, FontSecondary);
+    canvas_set_color(c, ColorWhite);
+    canvas_draw_box(c, 0, 44, 128, 11);
+    canvas_set_color(c, ColorBlack);
+    canvas_draw_frame(c, 0, 44, 128, 11);
+    for(int i = 0; i < 4; i++) {
+        canvas_draw_str_aligned(c, 16 + i * 32, 46, AlignCenter, AlignTop, l[i]);
+        if(i) canvas_draw_line(c, i * 32, 45, i * 32, 53);
+    }
+}
+
+static void draw_meter(Canvas* c, int x, const char* label, uint8_t level, bool active) {
+    canvas_draw_str_aligned(c, x + 4, 12, AlignCenter, AlignTop, label);
+    canvas_draw_frame(c, x, 21, 9, 32);
+    if(!active) {
+        canvas_draw_line(c, x, 21, x + 8, 52);
+        return;
+    }
+    const int h = level * 30 / 100;
+    if(h > 0) canvas_draw_box(c, x + 1, 52 - h, 7, h);
+}
+
+static void draw_chaos(Canvas* c, App* app) {
+    draw_header(c, app, "CHAOS");
+    canvas_set_font(c, FontSecondary);
+    const MsParams* p = &app->params;
+    const uint8_t rows = 5;
+    uint8_t first = 0;
+    if(app->chaos_sel >= rows) first = app->chaos_sel - rows + 1;
+    for(uint8_t r = 0; r < rows && first + r < ChaosItemCount; r++) {
+        const ChaosItem it = (ChaosItem)(first + r);
+        const int y = 11 + r * 9;
+        char label[18], val[8];
+        val[0] = 0;
+        switch(it) {
+        case ChaosItemOn:
+            strlcpy(label, "Chaos", sizeof(label));
+            strlcpy(val, p->chaos_on ? "ON" : "off", sizeof(val));
+            break;
+        case ChaosItemIr:
+            strlcpy(label, "Infrared", sizeof(label));
+            strlcpy(val, p->chaos_ir ? "on" : "off", sizeof(val));
+            break;
+        case ChaosItemRf:
+            strlcpy(label, "Radio 433", sizeof(label));
+            strlcpy(val, p->chaos_rf ? "on" : "off", sizeof(val));
+            break;
+        case ChaosItemRandom:
+            strlcpy(label, "Random", sizeof(label));
+            strlcpy(val, p->chaos_random ? "on" : "off", sizeof(val));
+            break;
+        case ChaosItemVibro:
+            strlcpy(label, "Vibration", sizeof(label));
+            strlcpy(val, p->chaos_vibro ? "on" : "off", sizeof(val));
+            break;
+        case ChaosItemLed:
+            strlcpy(label, "LED", sizeof(label));
+            strlcpy(val, p->chaos_led ? "on" : "off", sizeof(val));
+            break;
+        case ChaosItemDepth:
+            strlcpy(label, "Amount", sizeof(label));
+            snprintf(val, sizeof(val), "%u", p->chaos_depth);
+            break;
+        case ChaosItemKeep:
+            strlcpy(label, "Keep random", sizeof(label));
+            break;
+        default:
+            strlcpy(label, "Discard random", sizeof(label));
+            break;
+        }
+        if(it == app->chaos_sel) {
+            canvas_draw_box(c, 0, y, 102, 9);
+            canvas_set_color(c, ColorWhite);
+        }
+        canvas_draw_str(c, 2, y + 8, label);
+        canvas_draw_str_aligned(c, 100, y + 1, AlignRight, AlignTop, val);
+        canvas_set_color(c, ColorBlack);
+    }
+    draw_meter(c, 106, "IR", p->meter_ir, p->chaos_on && p->chaos_ir);
+    draw_meter(c, 118, "RF", p->meter_rf, p->chaos_on && ms_chaos_radio_running(app->chaos));
+    /* zuletzt erkanntes Signal 3 s lang anzeigen */
+    char sig[28];
+    const char* sig_text = NULL;
+    if(p->sig_seq != app->sig_seq_seen) {
+        app->sig_seq_seen = p->sig_seq;
+        app->sig_until = furi_get_tick() + 3000;
+    }
+    if(p->chaos_on && app->sig_until && furi_get_tick() < app->sig_until) {
+        switch(p->sig_src) {
+        case MsSigIr: {
+            const char* name = infrared_get_protocol_name((InfraredProtocol)p->sig_proto);
+            snprintf(sig, sizeof(sig), "IR %s %lX:%lX", name ? name : "?", (unsigned long)p->sig_addr,
+                     (unsigned long)p->sig_cmd);
+            break;
+        }
+        case MsSigIrRaw:
+            snprintf(sig, sizeof(sig), "IR unknown #%04lX", (unsigned long)p->sig_cmd);
+            break;
+        default:
+            snprintf(sig, sizeof(sig), "433 MHz #%04lX", (unsigned long)p->sig_cmd);
+            break;
+        }
+        sig_text = sig;
+    }
+    draw_footer(c, app, sig_text, "SHIFT+CHAOS = Panic"); /* Signal, Meldung oder SHIFT-Hinweis */
+}
+
+static void draw_callback(Canvas* c, void* ctx) {
+    App* app = ctx;
+    if(furi_mutex_acquire(app->mutex, 25) != FuriStatusOk) return;
+    canvas_clear(c);
+    switch(app->page) {
+    case PageDrums:
+        draw_drums(c, app);
+        break;
+    case PageSynth:
+        draw_synth(c, app);
+        break;
+    case PageKit:
+        draw_kit(c, app);
+        break;
+    case PageFx:
+        draw_fx(c, app);
+        break;
+    case PageSound:
+        draw_sound(c, app);
+        break;
+    default:
+        draw_chaos(c, app);
+        break;
+    }
+    draw_shift_knobs(c, app);
+    furi_mutex_release(app->mutex);
+}
+
+static void input_callback(InputEvent* ev, void* ctx) {
+    App* app = ctx;
+    furi_message_queue_put(app->input_queue, ev, FuriWaitForever);
+}
+
+/* ------------------------------------------------------------------ Start */
+static void pattern_demo(MsPattern* p) {
+    memset((void*)p, 0, sizeof(MsPattern));
+    for(size_t i = 0; i < MS_STEPS; i++) {
+        p->notes[i] = MS_NO_NOTE;
+        p->chaos_notes[i] = MS_NO_NOTE;
+    }
+    for(size_t i = 0; i < MS_STEPS; i += 4) p->steps[0][i] = true; /* Kick 1/5/9/13 */
+    p->steps[1][4] = true; /* Snare 5/13 */
+    p->steps[1][12] = true;
+    for(size_t i = 0; i < MS_STEPS; i += 2) p->steps[2][i] = true; /* HiHat */
+}
+
+/* WAV auswaehlen und laden; laeuft ohne gesperrte Anzeige, weil der Dialog den GUI-Thread braucht */
+static void kit_load_sample(App* app) {
+    const uint8_t t = (uint8_t)app->kit_load;
+    app->kit_load = -1;
+    Storage* st = furi_record_open(RECORD_STORAGE);
+    storage_simply_mkdir(st, EXT_PATH("apps_data/music_studio"));
+    storage_simply_mkdir(st, SAMPLE_DIR);
+    furi_record_close(RECORD_STORAGE);
+    DialogsApp* dialogs = furi_record_open(RECORD_DIALOGS);
+    /* Startpfad muss eine Datei im Ordner sein, sonst oeffnet der Browser den uebergeordneten Ordner */
+    FuriString* path = furi_string_alloc();
+    if(app->smp_last[0])
+        furi_string_printf(path, "%s/%s", SAMPLE_DIR, app->smp_last);
+    else
+        furi_string_printf(path, "%s/x.wav", SAMPLE_DIR);
+    DialogsFileBrowserOptions opt;
+    dialog_file_browser_set_basic_options(&opt, ".wav", NULL);
+    opt.base_path = SAMPLE_DIR;
+    view_port_enabled_set(app->view_port, false);
+    const bool chosen = dialog_file_browser_show(dialogs, path, path, &opt);
+    view_port_enabled_set(app->view_port, true);
+    furi_record_close(RECORD_DIALOGS);
+    FURI_LOG_I("MusicStudio", "Dialog %d: %s", chosen, furi_string_get_cstr(path));
+    if(chosen) {
+        const char* err = ms_engine_load_sample(app->engine, t, furi_string_get_cstr(path));
+        furi_mutex_acquire(app->mutex, FuriWaitForever);
+        if(err) {
+            toast(app, err);
+        } else {
+            const char* full = furi_string_get_cstr(path);
+            const char* base = strrchr(full, '/');
+            base = base ? base + 1 : full;
+            strlcpy(app->smp_name[t], base, sizeof(app->smp_name[t]));
+            strlcpy(app->smp_last, base, sizeof(app->smp_last));
+            char* dot = strrchr(app->smp_name[t], '.');
+            if(dot) *dot = 0;
+            toast(app, "Sample loaded");
+            kit_preview(app);
+        }
+        furi_mutex_release(app->mutex);
+    }
+    furi_string_free(path);
+}
+
+int32_t music_studio_app(void* p) {
+    UNUSED(p);
+    App* app = malloc(sizeof(App));
+    memset(app, 0, sizeof(App));
+    app->params = (MsParams){
+        .filter = 100,
+        .resonance = 20,
+        .attack = 10,
+        .release = 40,
+        .decay = 40,
+        .sustain = 90,
+        .volume = 100,
+        .wave = MsWaveSaw,
+        .bpm = 120,
+        .chaos_ir = true,
+        .chaos_rf = true,
+        .chaos_random = true,
+        .chaos_vibro = true,
+        .chaos_led = true,
+        .chaos_depth = 64,
+        .ddecay = {64, 64, 64, 64},
+        .dly_fb = 48,
+        .dly_mix = 40};
+    for(size_t i = 0; i < 4; i++) app->pot_caught[i] = true; /* beim Start gelten die Potis sofort */
+    app->kit_load = -1;
+    pattern_demo(&app->pattern);
+    app->fx_last_step = -1;
+    app->note = 60; /* C4 */
+    app->running = true;
+    app->output = MsOutputShield;
+    app->pots_on = true;
+
+    app->mutex = furi_mutex_alloc(FuriMutexTypeNormal);
+    app->input_queue = furi_message_queue_alloc(16, sizeof(InputEvent));
+    app->shield = ms_shield_alloc();
+    if(!ms_shield_present(app->shield)) {
+        /* ohne Shield: eingebauter Lautsprecher, Potis aus (offene ADC-Pins liefern Zufallswerte) */
+        app->output = MsOutputInternal;
+        app->pots_on = false;
+    }
+    app->engine = ms_engine_alloc(&app->params, &app->pattern);
+    app->chaos = ms_chaos_alloc(&app->params);
+    app->notif = furi_record_open(RECORD_NOTIFICATION);
+    { /* Ordner fuer eigene Samples anlegen, damit man ihn per qFlipper findet */
+        Storage* st = furi_record_open(RECORD_STORAGE);
+        storage_simply_mkdir(st, EXT_PATH("apps_data/music_studio"));
+        storage_simply_mkdir(st, SAMPLE_DIR);
+        furi_record_close(RECORD_STORAGE);
+    }
+    apply_output(app);
+    if(!ms_shield_present(app->shield))
+        toast(app, "No shield: Flipper speaker");
+    else if(!ms_shield_has_chaos_button(app->shield))
+        toast(app, "USART busy: CHAOS via menu");
+
+    app->view_port = view_port_alloc();
+    view_port_draw_callback_set(app->view_port, draw_callback, app);
+    view_port_input_callback_set(app->view_port, input_callback, app);
+    app->gui = furi_record_open(RECORD_GUI);
+    gui_add_view_port(app->gui, app->view_port, GuiLayerFullscreen);
+
+    uint32_t last_poll = 0;
+    while(app->running) {
+        InputEvent ev;
+        if(furi_message_queue_get(app->input_queue, &ev, 10) == FuriStatusOk) {
+            furi_mutex_acquire(app->mutex, FuriWaitForever);
+            handle_input(app, &ev);
+            furi_mutex_release(app->mutex);
+        }
+        const uint32_t now = furi_get_tick();
+        if(now - last_poll >= furi_ms_to_ticks(20)) {
+            last_poll = now;
+            furi_mutex_acquire(app->mutex, FuriWaitForever);
+            poll_shield(app);
+            furi_mutex_release(app->mutex);
+            view_port_update(app->view_port);
+        }
+        fx_tick(app);
+        if(app->kit_load >= 0) kit_load_sample(app);
+    }
+
+    /* Zuerst die Anzeige abmelden: danach ruft der GUI-Thread draw_callback nicht mehr auf */
+    view_port_enabled_set(app->view_port, false);
+    gui_remove_view_port(app->gui, app->view_port);
+    view_port_free(app->view_port);
+    furi_record_close(RECORD_GUI);
+    ms_engine_send(app->engine, MsEvStop, 0, 0);
+    ms_engine_free(app->engine);
+    app->params.chaos_on = false;
+    ms_chaos_free(app->chaos); /* Funk aus, IR-Pin frei */
+    fx_off(app);
+    notification_message(app->notif, &sequence_reset_vibro);
+    notification_message(app->notif, &sequence_reset_rgb);
+    furi_record_close(RECORD_NOTIFICATION);
+    ms_shield_free(app->shield);
+    furi_message_queue_free(app->input_queue);
+    furi_mutex_free(app->mutex);
+    free(app);
+    return 0;
+}

@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Music Studio Shield Rev 2.5 – Assembly &amp; User Guide (40C3 Special Edition)</title>
+<style>
+  @page { size: A4; margin: 14mm 15mm 16mm 15mm; }
+  :root { --ink:#111; --mid:#555; --line:#cfcfcf; --acc:#e0005a; --soft:#fbe6ee; }
+  * { box-sizing: border-box; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { font-family: "Segoe UI", Inter, Arial, sans-serif; color: var(--ink); font-size: 10pt; line-height: 1.42; margin: 0; }
+  h1, h2, h3, .mono { font-family: Consolas, "JetBrains Mono", "Courier New", monospace; }
+  h1 { font-size: 30pt; line-height: 1.05; margin: 0 0 3mm; letter-spacing: -0.5pt; }
+  h2 { font-size: 15pt; margin: 0 0 3mm; padding-bottom: 1.5mm; border-bottom: 1.2pt solid var(--ink); }
+  h2 .no { color: var(--acc); }
+  h3 { font-size: 11pt; margin: 4mm 0 1.5mm; }
+  p { margin: 0 0 2mm; }
+  ul, ol { margin: 0 0 2mm; padding-left: 5mm; }
+  li { margin-bottom: 0.8mm; }
+  table { border-collapse: collapse; width: 100%; margin: 1mm 0 3mm; font-size: 9pt; }
+  th, td { text-align: left; vertical-align: top; padding: 1.1mm 1.6mm; border-bottom: 0.5pt solid var(--line); }
+  th { font-weight: 700; border-bottom: 1pt solid var(--ink); }
+  .page { page-break-after: always; break-after: page; }
+  .page:last-child { page-break-after: auto; break-after: auto; }
+  .kicker { font-family: Consolas, monospace; font-size: 10pt; letter-spacing: 2pt; text-transform: uppercase; color: var(--acc); font-weight: 700; }
+  .badge { display: inline-block; border: 1.5pt solid var(--acc); color: var(--acc); font-family: Consolas, monospace; font-weight: 700;
+           padding: 1mm 3mm; letter-spacing: 1.5pt; font-size: 11pt; }
+  .lead { font-size: 12pt; max-width: 150mm; }
+  .note { border-left: 2.5pt solid var(--acc); background: var(--soft); padding: 2mm 3mm; margin: 2mm 0 3mm; }
+  .warn { border: 1pt solid var(--ink); padding: 2mm 3mm; margin: 2mm 0 3mm; }
+  .warn b:first-child, .note b:first-child { font-family: Consolas, monospace; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 6mm; }
+  .step { display: grid; grid-template-columns: 78mm 1fr; gap: 5mm; margin-bottom: 4mm; break-inside: avoid; }
+  .step img { width: 78mm; display: block; border: 0.5pt solid var(--line); }
+  .step h3 { margin-top: 0; }
+  .box { display: inline-block; width: 3.2mm; height: 3.2mm; border: 0.8pt solid var(--ink); vertical-align: -0.5mm; }
+  .fill { display: inline-block; min-width: 60mm; border-bottom: 0.8pt solid var(--ink); }
+  .small { font-size: 8.5pt; color: var(--mid); }
+  .bands span { display: inline-block; width: 3.2mm; height: 4.2mm; border: 0.4pt solid #444; vertical-align: -1mm; margin-right: 0.4mm; }
+  .k { font-family: Consolas, monospace; font-weight: 700; border: 0.7pt solid var(--ink); border-radius: 1mm; padding: 0 1.2mm; font-size: 8.5pt; white-space: nowrap; }
+  .de { font-family: Consolas, monospace; font-size: 9pt; background: #eee; padding: 0 1mm; }
+  .cover-img { width: 118mm; display: block; margin: 3mm auto 2mm; }
+  .foot { position: relative; margin-top: 4mm; font-size: 8pt; color: var(--mid); }
+  .check td:first-child { width: 6mm; }
+  .twoup { columns: 2; column-gap: 6mm; }
+  .twoup > * { break-inside: avoid; }
+</style>
+</head>
+<body>
+
+<!-- ============================================================ COVER -->
+<section class="page">
+  <div class="kicker">Soldering kit · Rev 2.5 · App 2.2</div>
+  <h1>MUSIC STUDIO<br>SHIELD</h1>
+  <p><span class="badge">40C3 SPECIAL EDITION</span></p>
+  <p class="lead" style="margin-top:5mm">A drum machine and synthesizer add-on board for the <b>Flipper Zero</b>:
+  four knobs, four buttons, a real audio amplifier and a CHAOS button that turns the infrared remotes and
+  433&nbsp;MHz radio noise around you into sound.</p>
+  <img class="cover-img" src="img/overview.svg" alt="Top view of the Music Studio Shield with all part positions">
+  <div class="cols">
+    <div>
+      <h3>In this booklet</h3>
+      <ol>
+        <li>Before you start: safety, tools, soldering basics</li>
+        <li>Parts list (check it first)</li>
+        <li>Assembly in 12 steps</li>
+        <li>Test before first power-up</li>
+        <li>Installing the app</li>
+        <li>Playing it</li>
+        <li>Troubleshooting</li>
+        <li>Technical data &amp; pinout</li>
+      </ol>
+    </div>
+    <div>
+      <h3>At a glance</h3>
+      <ul>
+        <li>Through-hole parts only, no SMD – made for first-timers</li>
+        <li>About 110 solder joints; plan one relaxed evening</li>
+        <li>Board 70 × 56 mm, plugs into the Flipper's GPIO header</li>
+        <li>16-step sequencer, 4-voice synth, resonant filter</li>
+        <li>CHAOS mode: <b>receive only</b> – the shield and app never transmit</li>
+      </ul>
+    </div>
+  </div>
+  <p class="foot">Independent hobby project. Not affiliated with, endorsed by or an official product of the Chaos Computer Club e.V.
+  or Flipper Devices Inc. “Flipper Zero” is a trademark of its owner and is used here only to describe compatibility.</p>
+</section>
+
+<!-- ============================================================ BEFORE YOU START -->
+<section class="page">
+  <h2><span class="no">1</span> Before you start</h2>
+  <div class="warn"><b>SAFETY</b>
+    <ul style="margin-top:1mm">
+      <li>The soldering iron tip is around 350&nbsp;°C. Always put it back in its stand. Never touch the metal part.</li>
+      <li>Work in a ventilated place and don't breathe in the flux smoke. Wash your hands after soldering.</li>
+      <li>Wear safety glasses when you cut component legs: the cut ends fly off fast.</li>
+      <li>Children only with an adult. Keep small parts away from small kids.</li>
+      <li>Never solder while the shield is plugged into the Flipper.</li>
+    </ul>
+  </div>
+
+  <div class="cols">
+    <div>
+      <h3>You need</h3>
+      <ul>
+        <li>Soldering iron with a fine tip (temperature controlled, about 330–370&nbsp;°C)</li>
+        <li>Solder wire 0.5–1.0&nbsp;mm with flux core (lead-free is fine)</li>
+        <li>Side cutters</li>
+        <li>Small Phillips screwdriver (PH1) for the M2 screws</li>
+        <li>Small flat screwdriver (≈ 2.5&nbsp;mm) for the speaker terminal</li>
+        <li>Multimeter – strongly recommended for checking resistors and shorts</li>
+        <li>Nice to have: desoldering wick, a helping hand / PCB holder, a bit of tape or putty to hold parts</li>
+      </ul>
+    </div>
+    <div>
+      <h3>Soldering in 5 seconds</h3>
+      <ol>
+        <li>Put the part in from the side with the white print, bend the legs slightly outward so it stays in.</li>
+        <li>Turn the board over. Touch the tip to <b>pad and leg at the same time</b> for 1–2 s.</li>
+        <li>Feed solder into the joint (not onto the tip) until it flows around the leg.</li>
+        <li>Take away the solder first, then the iron. Don't move the part for a second.</li>
+        <li>Cut the leg just above the joint.</li>
+      </ol>
+      <p>A good joint is shiny and shaped like a small volcano. A ball sitting on top, or a grey dull lump, needs another 2 s of heat.</p>
+    </div>
+  </div>
+
+  <div class="note"><b>RULE OF THUMB</b> &nbsp;Solder the flattest parts first and the tallest last. Then the board lies flat on the
+  table while you work. The steps in this booklet are already in that order.</div>
+
+  <h3>How the board is labelled</h3>
+  <ul>
+    <li>Every part has a name printed next to it (R1, C3, U1 …). The parts list tells you which value goes where.</li>
+    <li><b>Square pad</b> = special pin: “+” on the electrolytic capacitors, <b>K</b> (cathode, minus) on the LEDs, pin 1 on the chip socket and the headers.</li>
+    <li>All parts go on the <b>top side</b> (the side with the white print). You solder on the bottom side.</li>
+  </ul>
+</section>
+
+<!-- ============================================================ PARTS LIST -->
+<section class="page">
+  <h2><span class="no">2</span> Parts list</h2>
+  <p>Tick each line before you start. Something missing? Contact us (see the last page) – please don't substitute parts with a different value.</p>
+  <table class="check">
+    <tr><th></th><th>Qty</th><th>Name on board</th><th>Part</th><th>How to recognise it</th></tr>
+    <tr><td><span class="box"></span></td><td>1</td><td>–</td><td>Circuit board “MUSIC STUDIO SHIELD R2.5”</td><td>green, 70 × 56 mm</td></tr>
+    <tr><td><span class="box"></span></td><td>3</td><td>R1, R2, R3</td><td>Resistor 10&nbsp;kΩ</td><td>brown-black-black-red-brown</td></tr>
+    <tr><td><span class="box"></span></td><td>2</td><td>R9, R10</td><td>Resistor 1&nbsp;kΩ</td><td>brown-black-black-brown-brown</td></tr>
+    <tr><td><span class="box"></span></td><td>2</td><td>R4, R5</td><td>Resistor 470&nbsp;Ω</td><td>yellow-violet-black-black-brown</td></tr>
+    <tr><td><span class="box"></span></td><td>1</td><td>R6</td><td>Resistor 47&nbsp;kΩ</td><td>yellow-violet-black-red-brown</td></tr>
+    <tr><td><span class="box"></span></td><td>1</td><td>R7</td><td>Resistor 2.2&nbsp;kΩ</td><td>red-red-black-brown-brown</td></tr>
+    <tr><td><span class="box"></span></td><td>1</td><td>R8</td><td>Resistor 10&nbsp;Ω</td><td>brown-black-black-gold-brown</td></tr>
+    <tr><td><span class="box"></span></td><td>1</td><td>C1</td><td>Ceramic capacitor 1&nbsp;µF</td><td>printed <span class="mono">105</span></td></tr>
+    <tr><td><span class="box"></span></td><td>1</td><td>C2</td><td>Ceramic capacitor 10&nbsp;nF</td><td>printed <span class="mono">103</span></td></tr>
+    <tr><td><span class="box"></span></td><td>1</td><td>C3</td><td>Ceramic capacitor 100&nbsp;nF</td><td>printed <span class="mono">104</span></td></tr>
+    <tr><td><span class="box"></span></td><td>1</td><td>C7</td><td>Ceramic capacitor 47&nbsp;nF</td><td>printed <span class="mono">473</span></td></tr>
+    <tr><td><span class="box"></span></td><td>1</td><td>C4</td><td>Electrolytic capacitor 100&nbsp;µF 16&nbsp;V</td><td>can, 5&nbsp;mm Ø, value printed</td></tr>
+    <tr><td><span class="box"></span></td><td>1</td><td>C5</td><td>Electrolytic capacitor 10&nbsp;µF 50&nbsp;V</td><td>can, 5&nbsp;mm Ø, value printed</td></tr>
+    <tr><td><span class="box"></span></td><td>1</td><td>C6</td><td>Electrolytic capacitor 220&nbsp;µF 16&nbsp;V</td><td>can, 6.3&nbsp;mm Ø – the biggest one</td></tr>
+    <tr><td><span class="box"></span></td><td>1</td><td>LED1</td><td>LED 3&nbsp;mm green (PWR)</td><td></td></tr>
+    <tr><td><span class="box"></span></td><td>1</td><td>LED2</td><td>LED 3&nbsp;mm red (REC)</td><td></td></tr>
+    <tr><td><span class="box"></span></td><td>1</td><td>U1</td><td>IC socket 8 pins</td><td>black, notch on one end</td></tr>
+    <tr><td><span class="box"></span></td><td>1</td><td>U1</td><td>Audio amplifier chip LM386N-1</td><td>8 legs, printed LM386</td></tr>
+    <tr><td><span class="box"></span></td><td>3</td><td>SW1–SW3</td><td>Push button 12 × 12&nbsp;mm (Omron B3F-4050)</td><td>4 legs, 2 plastic pegs underneath</td></tr>
+    <tr><td><span class="box"></span></td><td>1</td><td>SW4</td><td>Push button 6 × 6&nbsp;mm (Omron B3F-1050)</td><td>small, 4 legs</td></tr>
+    <tr><td><span class="box"></span></td><td>4</td><td>–</td><td>Button caps: 2 × black, 1 × red, 1 × yellow</td><td>black = PLAY, SHIFT · red = REC · yellow = CHAOS</td></tr>
+    <tr><td><span class="box"></span></td><td>4</td><td>RV1–RV4</td><td>Potentiometer 10&nbsp;kΩ linear (Alps RK09L)</td><td>metal shaft, 3 legs + 2 tabs</td></tr>
+    <tr><td><span class="box"></span></td><td>4</td><td>–</td><td>Knob 12&nbsp;mm, black with white line</td><td></td></tr>
+    <tr><td><span class="box"></span></td><td>1</td><td>J1A</td><td>Pin header 1 × 8, right-angled</td><td>8 pins, bent 90°</td></tr>
+    <tr><td><span class="box"></span></td><td>1</td><td>J1B</td><td>Pin header 1 × 10, right-angled</td><td>10 pins, bent 90°</td></tr>
+    <tr><td><span class="box"></span></td><td>1</td><td>J3</td><td>Pin header 1 × 6, right-angled (optional, see step 8)</td><td>6 pins, bent 90°</td></tr>
+    <tr><td><span class="box"></span></td><td>1</td><td>J2</td><td>Screw terminal, 2 poles</td><td>green or grey block with 2 screws</td></tr>
+    <tr><td><span class="box"></span></td><td>1</td><td>–</td><td>Speaker 8&nbsp;Ω, 28&nbsp;mm, with wires</td><td></td></tr>
+    <tr><td><span class="box"></span></td><td>4</td><td>–</td><td>Standoff M2 × 10&nbsp;mm (brass)</td><td></td></tr>
+    <tr><td><span class="box"></span></td><td>8</td><td>–</td><td>Screw M2 × 5&nbsp;mm</td><td></td></tr>
+  </table>
+  <p class="small">Resistor colours: 5-band code, read with the brown (tolerance) band on the right. Colours are easy to confuse under
+  warm light – if in doubt, measure with the multimeter before soldering.</p>
+</section>
+
+<!-- ============================================================ ASSEMBLY 1 -->
+<section class="page">
+  <h2><span class="no">3</span> Assembly</h2>
+  <p>The dark parts in each picture are the ones for that step. The picture shows the board from the top, the Flipper connector at the bottom.</p>
+
+  <div class="step">
+    <img src="img/step1_resistors.svg" alt="Step 1: resistor positions">
+    <div>
+      <h3>Step 1 · Resistors (10 pcs)</h3>
+      <table>
+        <tr><th>Name</th><th>Value</th></tr>
+        <tr><td>R1, R2, R3</td><td>10&nbsp;kΩ</td></tr>
+        <tr><td>R9, R10</td><td>1&nbsp;kΩ</td></tr>
+        <tr><td>R4, R5</td><td>470&nbsp;Ω</td></tr>
+        <tr><td>R6</td><td>47&nbsp;kΩ</td></tr>
+        <tr><td>R7</td><td>2.2&nbsp;kΩ</td></tr>
+        <tr><td>R8</td><td>10&nbsp;Ω</td></tr>
+      </table>
+      <p>Bend both legs 90° so they fit the holes, push the resistor flat onto the board. Direction doesn't matter.
+      Tip: do one value at a time and measure it first.</p>
+    </div>
+  </div>
+
+  <div class="step">
+    <img src="img/step2_ceramic.svg" alt="Step 2: ceramic capacitor positions">
+    <div>
+      <h3>Step 2 · Ceramic capacitors (4 pcs)</h3>
+      <table>
+        <tr><th>Name</th><th>Value</th><th>Printed</th></tr>
+        <tr><td>C1</td><td>1&nbsp;µF</td><td class="mono">105</td></tr>
+        <tr><td>C2</td><td>10&nbsp;nF</td><td class="mono">103</td></tr>
+        <tr><td>C3</td><td>100&nbsp;nF</td><td class="mono">104</td></tr>
+        <tr><td>C7</td><td>47&nbsp;nF</td><td class="mono">473</td></tr>
+      </table>
+      <p>No polarity – either direction is fine. They look alike, so read the tiny print (phone camera zoom helps).
+      Push them down until the coating almost touches the board.</p>
+    </div>
+  </div>
+
+  <div class="step">
+    <img src="img/step3_socket.svg" alt="Step 3: IC socket position">
+    <div>
+      <h3>Step 3 · IC socket U1</h3>
+      <p>Only the <b>socket</b> now – the chip goes in at the very end.</p>
+      <p>The <b>notch</b> of the socket must point to the notch in the printed outline (towards the knobs, pin 1 = square pad top left).</p>
+      <p>Solder two diagonal corner pins first, check the socket sits flat, then do the other six.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ ASSEMBLY 2 -->
+<section class="page">
+  <div class="step">
+    <img src="img/step4_leds.svg" alt="Step 4: LED positions">
+    <div>
+      <h3>Step 4 · LEDs</h3>
+      <p><b>LED1 green</b> (PWR) and <b>LED2 red</b> (REC).</p>
+      <div class="warn" style="margin:1mm 0 2mm"><b>POLARITY!</b> The <b>short leg</b> (flat edge of the LED) goes into the
+      <b>square pad marked K</b>. The long leg goes into the round pad.</div>
+      <p>Push the LED all the way down so it sits flat on the board.</p>
+    </div>
+  </div>
+
+  <div class="step">
+    <img src="img/step5_elcos.svg" alt="Step 5: electrolytic capacitor positions">
+    <div>
+      <h3>Step 5 · Electrolytic capacitors</h3>
+      <table>
+        <tr><th>Name</th><th>Value</th></tr>
+        <tr><td>C4</td><td>100&nbsp;µF</td></tr>
+        <tr><td>C5</td><td>10&nbsp;µF</td></tr>
+        <tr><td>C6</td><td>220&nbsp;µF (biggest)</td></tr>
+      </table>
+      <div class="warn" style="margin:1mm 0 2mm"><b>POLARITY!</b> The <b>long leg (+)</b> goes into the
+      <b>square pad marked “+”</b>. The stripe on the can marks minus and faces the round pad.
+      A reversed electrolytic capacitor can get hot and pop.</div>
+    </div>
+  </div>
+
+  <div class="step">
+    <img src="img/step6_buttons.svg" alt="Step 6: button positions">
+    <div>
+      <h3>Step 6 · Push buttons</h3>
+      <p><b>SW1 PLAY, SW2 REC, SW3 SHIFT:</b> the big 12&nbsp;mm buttons. The two plastic pegs underneath go into the two
+      holes without copper. Press until they snap flat onto the board, then solder the 4 legs.</p>
+      <p><b>SW4 CHAOS:</b> the small 6&nbsp;mm button, bottom right. Its legs fit in both directions that it goes in – either is correct.</p>
+      <p>Leave the caps off for now.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ ASSEMBLY 3 -->
+<section class="page">
+  <div class="step">
+    <img src="img/step7_terminal.svg" alt="Step 7: speaker terminal position">
+    <div>
+      <h3>Step 7 · Speaker terminal J2</h3>
+      <p>The wire openings face the <b>left edge</b> of the board, so you can put the wires in from the side.</p>
+      <p>The legs are thick: hold the iron a little longer (3–4 s) and use a bit more solder.</p>
+    </div>
+  </div>
+
+  <div class="step">
+    <img src="img/step8_headers.svg" alt="Step 8: pin header positions">
+    <div>
+      <h3>Step 8 · Pin headers J1A, J1B, J3</h3>
+      <p><b>J1A</b> (8 pins) and <b>J1B</b> (10 pins) at the bottom edge plug into the Flipper. <b>J3</b> (6 pins) at the top edge is the
+      EXT port for add-ons.</p>
+      <p><b>J3 is optional.</b> Nothing uses it yet – the shield works without it. Solder it now or later, when you get an add-on.</p>
+      <ul>
+        <li>Black plastic on the <b>top</b> side, lying flat on the board, flush with the board edge.</li>
+        <li>The long pins point <b>away from the board</b>, parallel to it.</li>
+        <li>Solder only <b>one pin</b> of each header first. Check that it lies flat and straight. If not: reheat that pin and push the header into place (careful, the pins get hot).</li>
+        <li><b>Test fit:</b> with the Flipper switched off, slide the shield onto the GPIO header once. Pin 1 of the shield (square pad, bottom left) goes to the <b>5V</b> pin of the Flipper. If it fits, unplug and solder the remaining pins.</li>
+      </ul>
+      <p class="small">The gap between J1A and J1B is intentional: it matches the Flipper's GPIO layout.</p>
+    </div>
+  </div>
+
+  <div class="step">
+    <img src="img/step9_pots.svg" alt="Step 9: potentiometer positions">
+    <div>
+      <h3>Step 9 · Potentiometers RV1–RV4</h3>
+      <p>All four are the same. Press them in until the body sits flat, the shaft pointing straight up.</p>
+      <p>Solder the 3 legs, then the 2 wide <b>mounting tabs</b>. The tabs need more heat and solder – they hold the knob
+      when you turn it.</p>
+      <table>
+        <tr><th>Name</th><th>Function</th></tr>
+        <tr><td>RV1</td><td>FILTER</td></tr>
+        <tr><td>RV2</td><td>RESO (resonance)</td></tr>
+        <tr><td>RV3</td><td>ATTACK</td></tr>
+        <tr><td>RV4</td><td>RELEASE</td></tr>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ ASSEMBLY 4 + TEST -->
+<section class="page">
+  <h3 style="margin-top:0">Step 10 · Look at every joint</h3>
+  <p>Turn the board over and check each joint with good light (or your phone camera, zoomed in):</p>
+  <ul>
+    <li>No solder bridges between neighbouring pads – especially at the headers, the chip socket and the potentiometers.</li>
+    <li>No forgotten joints. Count the legs of each part.</li>
+    <li>All legs cut short (about 1&nbsp;mm). Long legs can touch the Flipper.</li>
+    <li><b>Brown, sticky flux residue</b> around the joints, especially at the push buttons and headers? Clean it off.
+      It can leak just enough current to make the buttons "press themselves". Use isopropyl alcohol (99&nbsp;%) and an old
+      toothbrush, <b>holding the board solder side down</b> so nothing runs into the buttons. Let it dry for at least an hour.</li>
+  </ul>
+
+  <h2 style="margin-top:6mm"><span class="no">4</span> Test before first power-up</h2>
+  <p>Still <b>without</b> the LM386 chip in its socket. Multimeter in continuity (beep) or resistance mode, probes on the pins of the headers:</p>
+  <table>
+    <tr><th>Measure between</th><th>Expected</th><th>If wrong</th></tr>
+    <tr><td>J1A pin 1 (5V) ↔ J1A pin 8 (GND)</td><td>no beep (value may climb slowly – that's the capacitors charging)</td><td>look for a bridge near C3, C4, U1</td></tr>
+    <tr><td>J1B pin 9 (3V3) ↔ J1B pin 11 (GND)</td><td>no beep</td><td>look for a bridge near R1–R4, R9, the potentiometers</td></tr>
+    <tr><td>J1A pin 1 (5V) ↔ J1B pin 9 (3V3)</td><td>no beep</td><td>bridge between the two supply nets</td></tr>
+  </table>
+  <p class="small">Pins are counted from the square pad: J1A = pins 1–8 (left), J1B = pins 9–18 (right).</p>
+
+  <h3>Step 11 · Insert the LM386 chip</h3>
+  <ul>
+    <li>The legs of a new chip are splayed a little. Press each row gently against the table to make them straight.</li>
+    <li>The <b>notch or dot</b> on the chip faces the <b>notch of the socket</b>.</li>
+    <li>Check every leg went into the socket and none is bent underneath.</li>
+  </ul>
+
+  <h3>Step 12 · Finishing</h3>
+  <ul>
+    <li><b>Button caps:</b> red on SW2 (REC), yellow on SW4 (CHAOS), black on SW1 (PLAY) and SW3 (SHIFT). Push them straight on.</li>
+    <li><b>Knobs:</b> the shafts are D-shaped. Turn the knob until the flat side matches, then press it on.</li>
+    <li><b>Speaker:</b> loosen the two screws of J2, put one wire in each opening, tighten. Red wire into the upper opening (square pad) if your speaker has a red wire – for a single speaker the direction doesn't really matter.</li>
+    <li><b>Standoffs:</b> screw the four 10&nbsp;mm standoffs to the bottom side, one M2 × 5 screw from the top through each corner hole. They protect the joints and keep the board level.</li>
+  </ul>
+
+  <div class="note"><b>DONE!</b> &nbsp;Always plug the shield in and out with the Flipper's app closed. The shield gets its power
+  from the Flipper – no batteries or USB needed.</div>
+</section>
+
+<!-- ============================================================ APP -->
+<section class="page">
+  <h2><span class="no">5</span> Installing the app</h2>
+  <ol>
+    <li>Download the app file <b>Music Studio 2.2</b> (<span class="mono">.fap</span>) for the firmware on your Flipper:<br>
+      <span class="fill">&nbsp;</span> <span class="small">(download address)</span>
+      <table style="margin-top:2mm">
+        <tr><th>Your Flipper firmware</th><th>App file</th></tr>
+        <tr><td>Official 1.5.1</td><td class="mono">music_studio_v2_2_official_fw1.5.1_api88.fap</td></tr>
+        <tr><td>Momentum mntm-012</td><td class="mono">music_studio_v2_2_momentum_mntm-012_api87.fap</td></tr>
+        <tr><td>Unleashed unlshd-097</td><td class="mono">music_studio_v2_2_unleashed_unlshd-097_api88.fap</td></tr>
+      </table>
+    </li>
+    <li>Copy it to the Flipper's SD card into the folder <span class="mono">apps/Media/</span>, using qFlipper (computer) or the Flipper mobile app.</li>
+    <li>On the Flipper: <b>Apps → Media → Music Studio</b>.</li>
+  </ol>
+  <p class="small">Other firmware version? The Flipper then reports an API mismatch. The app has to be rebuilt for that firmware
+  (source and build notes are in the project folder, build tool: ufbt).</p>
+
+  <div class="note"><b>FIRST START</b> &nbsp;With the shield plugged in, the green <b>PWR</b> LED lights up. The app detects the shield,
+  switches on the 5&nbsp;V supply for the amplifier on its own and plays through the shield speaker. Without a shield it uses the
+  Flipper's own speaker and shows <span class="de">No shield: Flipper speaker</span>.</div>
+
+
+  <h3>Quick start – make a beat in 1 minute</h3>
+  <ol>
+    <li>Start the app – you are on the <b>DRUMS</b> page. The cursor sits on the Kick track, step 1.</li>
+    <li>Press <span class="k">OK</span> on steps 1, 5, 9 and 13 (move with <span class="k">◀</span> <span class="k">▶</span>).</li>
+    <li><span class="k">▼</span> to the Snare track, set steps 5 and 13. <span class="k">▼</span> to HiHat, set every second step.</li>
+    <li>Press <span class="k">PLAY</span> on the shield. Turn <b>FILTER</b> and <b>RESO</b>. Then press <span class="k">CHAOS</span>.</li>
+  </ol>
+</section>
+
+<!-- ============================================================ PLAYING -->
+<section class="page">
+  <h2><span class="no">6</span> Playing it</h2>
+  <p>Six pages: <b>DRUMS → SYNTH → KIT → FX → SOUND → CHAOS</b>. <span class="k">BACK</span> short = next page, <span class="k">BACK</span> hold = quit.</p>
+
+  <div class="twoup">
+    <div>
+      <h3>Shield controls</h3>
+      <table>
+        <tr><td><b>FILTER</b></td><td>Low-pass cutoff for everything, from dull to bright</td></tr>
+        <tr><td><b>RESO</b></td><td>Emphasis at the filter edge, up to whistling</td></tr>
+        <tr><td><b>ATTACK</b></td><td>Fade-in time of synth notes</td></tr>
+        <tr><td><b>RELEASE</b></td><td>Fade-out of synth notes and length of the drums</td></tr>
+        <tr><td><span class="k">PLAY</span></td><td>Start / stop</td></tr>
+        <tr><td><span class="k">REC</span></td><td>Record on/off (red LED). While playing, what you play is written into the pattern, rounded to the nearest step</td></tr>
+        <tr><td><span class="k">SHIFT</span></td><td>Hold for the second functions below – and for the second knob layer (next page)</td></tr>
+        <tr><td><span class="k">CHAOS</span></td><td>Chaos mode on/off. <span class="k">SHIFT</span>+<span class="k">CHAOS</span> = panic: chaos off, random changes discarded</td></tr>
+      </table>
+    </div>
+    <div>
+      <h3>DRUMS – 16 steps, 5 tracks</h3>
+      <table>
+        <tr><td><span class="k">◀</span> <span class="k">▶</span></td><td>Choose step</td></tr>
+        <tr><td><span class="k">▲</span> <span class="k">▼</span></td><td>Choose track: Kick, Snare, HiHat, Clap, Synth</td></tr>
+        <tr><td><span class="k">OK</span></td><td>Step on/off (Synth track: uses the note set on the SYNTH page)</td></tr>
+        <tr><td><span class="k">OK</span> hold</td><td>Start / stop</td></tr>
+        <tr><td><span class="k">SHIFT</span>+<span class="k">◀</span><span class="k">▶</span></td><td>Tempo −/+ 5 BPM</td></tr>
+        <tr><td><span class="k">SHIFT</span>+<span class="k">OK</span></td><td>Clear track</td></tr>
+      </table>
+    </div>
+    <div>
+      <h3>SYNTH – play live</h3>
+      <table>
+        <tr><td><span class="k">OK</span> hold</td><td>Note sounds while held</td></tr>
+        <tr><td><span class="k">▲</span> <span class="k">▼</span></td><td>Semitone up/down (glides while OK is held)</td></tr>
+        <tr><td><span class="k">◀</span> <span class="k">▶</span></td><td>Octave down/up</td></tr>
+        <tr><td><span class="k">SHIFT</span>+<span class="k">▲</span><span class="k">▼</span></td><td>Waveform: Sine, Square, Saw, Triangle</td></tr>
+        <tr><td><span class="k">SHIFT</span> + knobs</td><td>Note, octave, decay, sustain (next page)</td></tr>
+      </table>
+    </div>
+    <div>
+      <h3>SOUND – settings</h3>
+      <p><span class="k">▲</span><span class="k">▼</span> choose, <span class="k">◀</span><span class="k">▶</span> change.</p>
+      <table>
+        <tr><td>Waveform</td><td>Sine, Square, Saw, Triangle</td></tr>
+        <tr><td>Volume</td><td>overall volume</td></tr>
+        <tr><td>Decay, Sustain, Tempo</td><td>envelope, BPM</td></tr>
+        <tr><td>Filter, Resonance, Attack, Release</td><td>same as the knobs</td></tr>
+        <tr><td>Knobs on/off</td><td>off = set the four values here instead</td></tr>
+        <tr><td>Output</td><td>Shield / Flipper speaker</td></tr>
+        <tr><td>5V Pin 1</td><td>5 V for the amplifier</td></tr>
+      </table>
+    </div>
+  </div>
+
+</section>
+
+<section class="page">
+  <h2><span class="no">6</span> Playing it (continued)</h2>
+  <div class="twoup">
+    <div>
+      <h3>SHIFT + knobs – the second layer</h3>
+      <p>While <span class="k">SHIFT</span> is held, the four knobs control other values; the screen shows which.
+      A knob only takes over once you turn it, so nothing jumps when you press or release SHIFT.</p>
+      <table>
+        <tr><th>Page</th><th>FILTER · RESO · ATTACK · RELEASE</th></tr>
+        <tr><td>SYNTH</td><td>Note · Octave · Decay · Sustain</td></tr>
+        <tr><td>DRUMS, KIT</td><td>Tune · Decay of the selected track · Swing · Tempo<br>(Synth track: Glide · Env mod · Swing · Tempo)</td></tr>
+        <tr><td>FX</td><td>Feedback · Delay mix · Drive · Crush</td></tr>
+        <tr><td>SOUND</td><td>Volume · Decay · Sustain · Glide</td></tr>
+        <tr><td>CHAOS</td><td>Amount</td></tr>
+      </table>
+    </div>
+    <div>
+      <h3>KIT – shape each drum</h3>
+      <p><span class="k">▲</span><span class="k">▼</span> track, <span class="k">OK</span> next column, <span class="k">◀</span><span class="k">▶</span> change. Each change plays the drum once.</p>
+      <table>
+        <tr><td>Tune</td><td>−12 … +12 semitones</td></tr>
+        <tr><td>Decay</td><td>short … long (64 = normal)</td></tr>
+        <tr><td>Sound</td><td><span class="k">▶</span> load a WAV sample, <span class="k">◀</span> back to the built-in drum</td></tr>
+      </table>
+    </div>
+    <div>
+      <h3>FX – effects on the whole mix</h3>
+      <p><span class="k">▲</span><span class="k">▼</span> choose, <span class="k">◀</span><span class="k">▶</span> change.</p>
+      <table>
+        <tr><td>Delay</td><td>off, 1/16, 1/8, 3/16, 1/4 – follows the tempo</td></tr>
+        <tr><td>Feedback</td><td>how many echoes; high values build up</td></tr>
+        <tr><td>Delay mix</td><td>how loud the echoes are</td></tr>
+        <tr><td>Drive</td><td>overdrive, from warm to fuzzy</td></tr>
+        <tr><td>Crush</td><td>fewer bits and lower sample rate – lo-fi</td></tr>
+        <tr><td>Swing</td><td>every second 16th comes later (shuffle)</td></tr>
+        <tr><td>Glide</td><td>synth notes slide into each other</td></tr>
+        <tr><td>Env mod</td><td>the synth envelope opens the filter – acid squelch with RESO up</td></tr>
+      </table>
+    </div>
+    <div>
+      <h3>Your own samples</h3>
+      <p>Copy WAV files with qFlipper to <span class="de">SD&nbsp;Card/apps_data/music_studio/samples</span>
+      (the app creates the folder on first start). Mono or stereo, 8 or 16 bit, any sample rate – the app converts
+      them. Up to 1&nbsp;s per sample, about 2.5&nbsp;s in total. Samples are not saved: load them again after
+      restarting the app.</p>
+    </div>
+  </div>
+
+  <h3>CHAOS – let the room play along</h3>
+  <p><span class="k">▲</span><span class="k">▼</span> choose, <span class="k">OK</span> or <span class="k">◀</span><span class="k">▶</span> toggle.
+  The two bars on the right show how much <b>IR</b> and <b>RF</b> is coming in.</p>
+  <table>
+    <tr><td>Chaos</td><td>Master switch (same as the CHAOS button)</td></tr>
+    <tr><td>Infrared</td><td>Any TV remote becomes an instrument: every button has its own drum, pitch and note, and the same button always sounds the same. Hold a button for a roll. The bottom line shows what was received.</td></tr>
+    <tr><td>Radio 433</td><td>The Flipper's 433.92&nbsp;MHz receiver becomes audible: noise as crackle; door bells, weather stations and remotes that repeat the same code get their own sound per code. <b>Receive only – nothing is ever transmitted.</b></td></tr>
+    <tr><td>Random</td><td>Each bar, one drum step flips and sometimes a synth note appears. Your pattern stays untouched.</td></tr>
+    <tr><td>Vibration, LED</td><td>Flipper vibrates on the kick, the LED blinks in time</td></tr>
+    <tr><td>Amount</td><td>How loud IR and radio are mixed in, and how much the radio opens the filter (0–127)</td></tr>
+    <tr><td>Keep / Discard random</td><td>Keep the random changes in the pattern / throw them away</td></tr>
+  </table>
+</section>
+
+<!-- ============================================================ TROUBLESHOOTING + TECH -->
+<section class="page">
+  <h2><span class="no">7</span> Troubleshooting</h2>
+  <table>
+    <tr><th>Problem</th><th>Check</th></tr>
+    <tr><td>Green PWR LED stays dark</td><td>LED1 turned around? (short leg into K). Joints of R4 and J1B pin 9. Is the shield fully plugged in?</td></tr>
+    <tr><td>App says <span class="de">No shield</span></td><td>Shield not fully plugged in, or joints of J1A/J1B. Pull-up resistors R1–R3 soldered?</td></tr>
+    <tr><td>No sound from the speaker</td><td>SOUND page: Output = Shield, 5V Pin 1 = on, Volume up. LM386 the right way round and all legs in the socket? C6 polarity, speaker wires tight in J2, FILTER not fully closed.</td></tr>
+    <tr><td>Sound very quiet or distorted</td><td>C5 and C4 polarity, R6/R7 swapped (47&nbsp;kΩ vs 2.2&nbsp;kΩ)? Turn RESO down.</td></tr>
+    <tr><td>A button does nothing</td><td>Its 4 joints, and its pull-up resistor (PLAY = R1, REC = R2, SHIFT = R3).</td></tr>
+    <tr><td>Buttons trigger by themselves (play starts/stops, REC switches on), CHAOS does nothing</td><td>Flux residue on the solder side leaking to ground. Clean it as described in step 10, let it dry, try again. Then look for tiny solder balls or whiskers between the button pads.</td></tr>
+    <tr><td>Knobs do nothing</td><td>SOUND page: Knobs = on. R9 soldered? Joints of the pot legs.</td></tr>
+    <tr><td>Red REC LED never lights</td><td>LED2 turned around? R5 joints.</td></tr>
+    <tr><td>CHAOS button does nothing, app says <span class="de">USART busy</span></td><td>Another tool uses the Flipper's serial port (e.g. USB-UART bridge). Close it, or switch chaos on the CHAOS page. Also check R10.</td></tr>
+  </table>
+  <p>Fixing a joint: add a little fresh solder and reheat. Removing too much solder: put desoldering wick on it and press the iron on top.</p>
+
+  <h2 style="margin-top:6mm"><span class="no">8</span> Technical data</h2>
+  <div class="cols">
+    <table>
+      <tr><td>Board</td><td>70 × 56&nbsp;mm, 2 layers, FR4 1.6&nbsp;mm, Rev 2.5</td></tr>
+      <tr><td>Sound engine</td><td>App 2.2, 15.625&nbsp;kHz, 8-bit PWM on PA7 (250&nbsp;kHz carrier)</td></tr>
+      <tr><td>Audio path</td><td>RC low-pass (~8&nbsp;kHz) → LM386N-1, gain 20 → 8&nbsp;Ω speaker</td></tr>
+      <tr><td>Power</td><td>from the Flipper: 5&nbsp;V (pin 1, switched on by the app) and 3.3&nbsp;V (pin 9)</td></tr>
+      <tr><td>Synth</td><td>4 voices, sine/square/saw/triangle, ADSR, glide, resonant low-pass filter with env mod</td></tr>
+      <tr><td>Effects</td><td>tempo-synced delay with feedback, drive, bitcrusher, swing; WAV samples per drum track</td></tr>
+      <tr><td>Sequencer</td><td>16 steps × 5 tracks (Kick, Snare, HiHat, Clap, Synth)</td></tr>
+    </table>
+    <table>
+      <tr><th>Flipper pin</th><th>Used for</th></tr>
+      <tr><td>1 · 5V</td><td>amplifier supply</td></tr>
+      <tr><td>2 · PA7</td><td>audio</td></tr>
+      <tr><td>3 · PA6 / 4 · PA4</td><td>FILTER / RESO</td></tr>
+      <tr><td>15 · PC1 / 16 · PC0</td><td>ATTACK / RELEASE</td></tr>
+      <tr><td>5 · PB3 / 6 · PB2 / 7 · PC3</td><td>PLAY / REC / SHIFT</td></tr>
+      <tr><td>14 · PB7</td><td>CHAOS (via 1&nbsp;kΩ)</td></tr>
+      <tr><td>17 · PB14</td><td>REC LED</td></tr>
+      <tr><td>9 · 3V3 · 8, 11, 18 · GND</td><td>supply</td></tr>
+    </table>
+  </div>
+  <p><b>J3 EXT</b> (top edge, for add-ons such as the planned theremin board): 1&nbsp;=&nbsp;3V3 · 2&nbsp;=&nbsp;GND · 3&nbsp;=&nbsp;PA14 (FRQ) ·
+  4&nbsp;=&nbsp;PA13 (SEL) · 5&nbsp;=&nbsp;PB6 (spare) · 6&nbsp;=&nbsp;GND. Pin 1 = square pad.</p>
+
+</section>
+
+<!-- ============================================================ APPENDIX: JACK -->
+<section class="page">
+  <h2><span class="no">9</span> Optional: headphone / line-out jack (stereo)</h2>
+  <p>The kit has no jack socket, but you can add one in a few minutes. It is connected to the speaker terminal J2,
+  so the board stays as it is. Two resistors bring the speaker-level signal down to a level that is safe for headphones
+  and for the line input of a mixer, sound card or recorder.</p>
+  <div class="warn"><b>NOT TESTED YET:</b> this circuit has been calculated, but not yet built and measured on a prototype.
+  Start with low volume and the volume on the SOUND page turned down.</div>
+
+  <h3>You need</h3>
+  <ul>
+    <li>3.5&nbsp;mm <b>stereo</b> jack socket (3 contacts: tip, ring, sleeve), panel or cable type</li>
+    <li>Resistors 1/4&nbsp;W: <b>220&nbsp;Ω</b> (red-red-brown) and <b>47&nbsp;Ω</b> (yellow-violet-black)</li>
+    <li>About 15&nbsp;cm of thin two-wire cable, heat-shrink tubing</li>
+  </ul>
+
+  <h3>Wiring</h3>
+  <svg viewBox="0 0 420 150" width="100%" style="max-height:52mm" xmlns="http://www.w3.org/2000/svg" font-family="Arial" font-size="11">
+  <!-- J2 -->
+  <rect x="10" y="30" width="56" height="80" fill="none" stroke="#000" stroke-width="1.5"/>
+  <text x="38" y="24" text-anchor="middle" font-weight="bold">J2</text>
+  <circle cx="38" cy="52" r="9" fill="none" stroke="#000"/><line x1="32" y1="52" x2="44" y2="52" stroke="#000"/>
+  <circle cx="38" cy="88" r="9" fill="none" stroke="#000"/><line x1="32" y1="88" x2="44" y2="88" stroke="#000"/>
+  <text x="38" y="126" text-anchor="middle" font-size="9">upper = + (square pad)</text>
+  <text x="38" y="138" text-anchor="middle" font-size="9">lower = GND</text>
+  <!-- wires -->
+  <line x1="47" y1="52" x2="120" y2="52" stroke="#000" stroke-width="1.5"/>
+  <line x1="47" y1="88" x2="330" y2="88" stroke="#000" stroke-width="1.5"/>
+  <!-- R 220 -->
+  <rect x="120" y="44" width="50" height="16" fill="#fff" stroke="#000" stroke-width="1.5"/>
+  <text x="145" y="38" text-anchor="middle">220 Ω</text>
+  <line x1="170" y1="52" x2="330" y2="52" stroke="#000" stroke-width="1.5"/>
+  <circle cx="220" cy="52" r="3"/>
+  <!-- R 47 shunt -->
+  <line x1="220" y1="52" x2="220" y2="58" stroke="#000" stroke-width="1.5"/>
+  <rect x="212" y="58" width="16" height="22" fill="#fff" stroke="#000" stroke-width="1.5"/>
+  <text x="234" y="74">47 Ω</text>
+  <line x1="220" y1="80" x2="220" y2="88" stroke="#000" stroke-width="1.5"/>
+  <circle cx="220" cy="88" r="3"/>
+  <!-- jack -->
+  <rect x="330" y="30" width="80" height="80" fill="none" stroke="#000" stroke-width="1.5"/>
+  <text x="370" y="24" text-anchor="middle" font-weight="bold">3.5 mm jack</text>
+  <text x="338" y="48">T  tip (L)</text>
+  <text x="338" y="64">R  ring (R)</text>
+  <text x="338" y="92">S  sleeve</text>
+  <line x1="300" y1="52" x2="300" y2="60" stroke="#000" stroke-width="1.5"/>
+  <line x1="300" y1="60" x2="330" y2="60" stroke="#000" stroke-width="1.5"/>
+  <circle cx="300" cy="52" r="3"/>
+  <text x="250" y="46" font-size="9">T and R together</text>
+</svg>
+  <ol>
+    <li>Solder the <b>220&nbsp;Ω</b> resistor in the wire from the <b>upper</b> J2 screw (+, square pad, behind C6).</li>
+    <li>At the jack, join <b>tip</b> and <b>ring</b> (both channels get the same mono signal) and connect them to the other end of the 220&nbsp;Ω resistor.</li>
+    <li>Solder the <b>47&nbsp;Ω</b> resistor directly at the jack, from tip/ring to <b>sleeve</b>.</li>
+    <li>Connect the <b>sleeve</b> with the second wire to the <b>lower</b> J2 screw (GND).</li>
+    <li>Put heat-shrink over the resistor and the joints. Thin wires fit into the J2 opening together with the speaker wire: twist them together first.</li>
+  </ol>
+
+  <h3>Good to know</h3>
+  <ul>
+    <li><b>Speaker and jack together:</b> both play at the same time. To hear only the jack, take the speaker out of J2.</li>
+    <li><b>Level:</b> with these values the output is (≈&nbsp;0.7&nbsp;V peak-to-peak at full volume, a little below consumer line level); headphones play softer. Do not leave out the 47&nbsp;Ω resistor: it is what keeps the level down for line inputs.</li>
+    <li><b>Hum:</b> if the Flipper is on USB at a computer and the jack goes into the same computer or a mixer, you can get a hum (ground loop). Run the Flipper from its battery instead.</li>
+    <li><b>Never</b> connect the jack anywhere else on the board – only to J2. Never connect a powered speaker's output to it.</li>
+  </ul>
+
+</section>
+
+<!-- ============================================================ APPENDIX: MONO JACK -->
+<section class="page">
+  <h2><span class="no">9</span> Variant: mono jack</h2>
+  <p>A mono jack socket (2 contacts: tip and sleeve) works with the same two resistors and is even simpler to wire.
+  The difference is only in what you plug in:</p>
+  <table>
+    <tr><th>Plugged in</th><th>Stereo jack (previous page)</th><th>Mono jack</th></tr>
+    <tr><td>Mono cable to a mixer, recorder, guitar amp</td><td>works</td><td>works</td></tr>
+    <tr><td>Stereo cable to a sound card or line input</td><td>both channels</td><td>left channel only</td></tr>
+    <tr><td>Headphones (stereo plug)</td><td>both ears</td><td><b>left ear only</b> – the plug's ring touches the sleeve contact; nothing breaks</td></tr>
+  </table>
+  <p>So: <b>for headphones take the stereo jack</b>, for a mono cable to a mixer or amp the mono jack is fine.</p>
+
+  <h3>Wiring (mono)</h3>
+  <svg viewBox="0 0 420 150" width="100%" style="max-height:52mm" xmlns="http://www.w3.org/2000/svg" font-family="Arial" font-size="11">
+  <rect x="10" y="30" width="56" height="80" fill="none" stroke="#000" stroke-width="1.5"/>
+  <text x="38" y="24" text-anchor="middle" font-weight="bold">J2</text>
+  <circle cx="38" cy="52" r="9" fill="none" stroke="#000"/><line x1="32" y1="52" x2="44" y2="52" stroke="#000"/>
+  <circle cx="38" cy="88" r="9" fill="none" stroke="#000"/><line x1="32" y1="88" x2="44" y2="88" stroke="#000"/>
+  <text x="38" y="126" text-anchor="middle" font-size="9">upper = + (square pad)</text>
+  <text x="38" y="138" text-anchor="middle" font-size="9">lower = GND</text>
+  <line x1="47" y1="52" x2="120" y2="52" stroke="#000" stroke-width="1.5"/>
+  <line x1="47" y1="88" x2="330" y2="88" stroke="#000" stroke-width="1.5"/>
+  <rect x="120" y="44" width="50" height="16" fill="#fff" stroke="#000" stroke-width="1.5"/>
+  <text x="145" y="38" text-anchor="middle">220 Ω</text>
+  <line x1="170" y1="52" x2="330" y2="52" stroke="#000" stroke-width="1.5"/>
+  <circle cx="220" cy="52" r="3"/>
+  <line x1="220" y1="52" x2="220" y2="58" stroke="#000" stroke-width="1.5"/>
+  <rect x="212" y="58" width="16" height="22" fill="#fff" stroke="#000" stroke-width="1.5"/>
+  <text x="234" y="74">47 Ω</text>
+  <line x1="220" y1="80" x2="220" y2="88" stroke="#000" stroke-width="1.5"/>
+  <circle cx="220" cy="88" r="3"/>
+  <rect x="330" y="30" width="80" height="80" fill="none" stroke="#000" stroke-width="1.5"/>
+  <text x="370" y="24" text-anchor="middle" font-weight="bold">3.5 mm mono</text>
+  <text x="338" y="56">T  tip</text>
+  <text x="338" y="92">S  sleeve</text>
+</svg>
+  <ol>
+    <li><b>220&nbsp;Ω</b> in the wire from the <b>upper</b> J2 screw (+) to the jack's <b>tip</b>.</li>
+    <li><b>47&nbsp;Ω</b> directly at the jack, from <b>tip</b> to <b>sleeve</b>.</li>
+    <li><b>Sleeve</b> with the second wire to the <b>lower</b> J2 screw (GND).</li>
+    <li>Heat-shrink over the resistor and the joints.</li>
+  </ol>
+  <div class="note"><b>WHY THE RESISTORS?</b> The amplifier is made for a speaker and puts out up to about 4&nbsp;V peak-to-peak (calculated, not measured) –
+  far too loud for headphones and enough to overdrive a line input. 220&nbsp;Ω and 47&nbsp;Ω divide that down to about one sixth.
+  The 220&nbsp;Ω also protects the amplifier from the short circuit that happens for a moment every time a plug goes in or out,
+  and the 47&nbsp;Ω keeps the level about the same whether headphones or a line input are connected.
+  The same circuit is also <b>not tested yet</b> on a prototype.</div>
+  <p class="small">Some jack sockets have a switch contact that disconnects the speaker when a plug is inserted. Their pin layout differs from part to part –
+  check the data sheet of your socket before using it.</p>
+
+  <div class="note" style="margin-top:5mm"><b>HAVE FUN – AND SHOW US!</b><br>
+  Questions, missing parts, recordings of your tracks: <span class="fill">&nbsp;</span></div>
+  <p class="foot">Music Studio Shield · 40C3 Special Edition · Independent hobby project, not affiliated with the Chaos Computer Club e.V.
+  or Flipper Devices Inc. The CHAOS mode only receives signals and never transmits.</p>
+</section>
+
+</body>
+</html>

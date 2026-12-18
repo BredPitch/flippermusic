@@ -1,0 +1,4 @@
+llvm-mca 18 (-mcpu=cortex-m4), clang 18 --target=thumbv7em-none-eabihf -mfpu=fpv4-sp-d16 -O2, Funktionen aus audio_engine.c woertlich extrahiert (dsp2.c)
+Zyklen je Sample und Stimme (geradliniger Pfad, ohne Sprungstrafen, ohne powf-Aufruf):
+m_kick 63 | m_snare 78 | m_hat 47 | m_clap 180 (+1 powf je Sample in den ersten 30 ms) | m_sine 34 | m_saw 74 | m_square 133 | m_tri 141
+Budget: 64 MHz / 15625 Hz = 4096 Zyklen je Sample

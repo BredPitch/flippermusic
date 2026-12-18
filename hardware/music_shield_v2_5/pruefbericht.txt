@@ -1,0 +1,25 @@
+PRUEFBERICHT Music Studio Shield Rev 2.5 (Platzierung + Routing)
+Board 70.0 x 56.0 mm
+
+[OK]  Pin8 -> Pin9 Mitte-Mitte = 17,78 mm  (17.780 mm)
+[OK]  Pin-Pitch 2,54 mm  (Pin1 x=5.79, Pin18 x=64.21)
+[OK]  Header symmetrisch im Board  (links 5.79 / rechts 5.79 mm)
+[OK]  Alle Pads >= 0.3 mm innerhalb des Boards  (114 Pads geprueft)
+[OK]  Alle Bauteil-Courtyards innerhalb des Boards
+[OK]  Keine Courtyard-Ueberlappungen
+[OK]  Pad-zu-Pad >= 0.5 mm (Bauteil zu Bauteil)
+[OK]  Pad-zu-Pad >= 0.4 mm (im Bauteil)
+[OK]  Bohrungen: Randabstand, Freiflaeche D4,6 (Abstandsbolzen Schluesselweite 4 mm), Pads >= 0,5 mm
+[OK]  Bestueckungsdruck: Texte >= 1,2 mm, Linien 0,2 mm, >= 0,25 mm Abstand zu Pads, nicht ueber Bauteilen  (61 Texte, 612 Linien)
+[OK]  Polaritaetsmarken vorhanden (Elko +, LED K, IC Kerbe/Pin 1, Header 1/8/9/18)  (LED1, LED2, C4, C5, C6, U1, J1A, J1B, J3)
+[OK]  Jedes Netz hat >= 2 Pads (keine toten Netze)
+[OK]  Kein 5V-Netz an einem Header-Signalpin ausser Pin 1
+[OK]  Routing: Abstand Bahn-Bahn >= 0,25 mm, Bahn/Via-Pad >= 0,5 mm (exakte Geometrie, beide Lagen)  (alle Paare geprueft)
+[OK]  Routing: Kupfer-Randabstand >= 0,3 mm
+[OK]  Routing: Bohrung-Kupfer >= 0,25 / Bohrung-Bohrung >= 0,25 mm  (18 Vias 0,8/0,4)
+[OK]  Routing: alle 25 Signal-/Versorgungsnetze vollstaendig verbunden  (keine offenen Verbindungen)
+[OK]  Routing: GND-Flaeche (B.Cu, 0,5 mm Abstand) erreicht alle GND-Pads und -Vias  (zusammenhaengend)
+[OK]  Routing: Bahnbreiten 0.3-0,8 mm (Signal 0,3 / 3V3 0,4 / 5V, Ausgang, Lautsprecher 0,8)
+[OK]  Routing: 174 Segmente, davon 42 auf B.Cu, 18 Vias  (Gesamtlaenge 902 mm)
+
+Keine Verstoesse.

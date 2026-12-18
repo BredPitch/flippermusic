@@ -1,0 +1,13 @@
+App(
+    appid="music_studio",
+    name="Music Studio",
+    apptype=FlipperAppType.EXTERNAL,
+    entry_point="music_studio_app",
+    requires=["gui"],
+    stack_size=4 * 1024,
+    fap_icon="music_studio_10px.png",
+    fap_category="Media",
+    fap_version=(2, 0),
+    fap_description="Drum Machine und Synthesizer mit Sample-Synthese, fuer das Music Studio Shield (PA7) oder den eingebauten Lautsprecher",
+    fap_author="Music Studio Shield Project",
+)

@@ -1,0 +1,551 @@
+{
+ "soll_vs_ist": [
+  {
+   "net": "+5V",
+   "soll": [
+    "J1A.1",
+    "U1.6",
+    "C3.1",
+    "C4.1"
+   ],
+   "fragmente": 1,
+   "fremd": [],
+   "ok": true
+  },
+  {
+   "net": "PA7",
+   "soll": [
+    "J1A.2",
+    "C1.1"
+   ],
+   "fragmente": 1,
+   "fremd": [],
+   "ok": true
+  },
+  {
+   "net": "AIN_C",
+   "soll": [
+    "C1.2",
+    "R6.1"
+   ],
+   "fragmente": 1,
+   "fremd": [],
+   "ok": true
+  },
+  {
+   "net": "AIN",
+   "soll": [
+    "R6.2",
+    "R7.1",
+    "C2.1",
+    "U1.3"
+   ],
+   "fragmente": 1,
+   "fremd": [],
+   "ok": true
+  },
+  {
+   "net": "PA6",
+   "soll": [
+    "J1A.3",
+    "RV1.2"
+   ],
+   "fragmente": 1,
+   "fremd": [],
+   "ok": true
+  },
+  {
+   "net": "PA4",
+   "soll": [
+    "J1A.4",
+    "RV2.2"
+   ],
+   "fragmente": 1,
+   "fremd": [],
+   "ok": true
+  },
+  {
+   "net": "PB3",
+   "soll": [
+    "J1A.5",
+    "SW1.1",
+    "R1.1"
+   ],
+   "fragmente": 1,
+   "fremd": [],
+   "ok": true
+  },
+  {
+   "net": "PB2",
+   "soll": [
+    "J1A.6",
+    "SW2.1",
+    "R2.1"
+   ],
+   "fragmente": 1,
+   "fremd": [],
+   "ok": true
+  },
+  {
+   "net": "PC3",
+   "soll": [
+    "J1A.7",
+    "SW3.1",
+    "R3.1"
+   ],
+   "fragmente": 1,
+   "fremd": [],
+   "ok": true
+  },
+  {
+   "net": "GND",
+   "soll": [
+    "J1A.8",
+    "J1B.11",
+    "J1B.18",
+    "R7.2",
+    "C2.2",
+    "U1.2",
+    "U1.4",
+    "C3.2",
+    "C4.2",
+    "C5.2",
+    "C7.2",
+    "J2.2",
+    "RV1.1",
+    "RV2.1",
+    "RV3.1",
+    "RV4.1",
+    "SW1.4",
+    "SW2.4",
+    "SW3.4",
+    "LED1.K",
+    "LED2.K"
+   ],
+   "fragmente": 1,
+   "fremd": [],
+   "ok": true
+  },
+  {
+   "net": "+3V3",
+   "soll": [
+    "J1B.9",
+    "R9.1",
+    "R1.2",
+    "R2.2",
+    "R3.2",
+    "R4.1"
+   ],
+   "fragmente": 1,
+   "fremd": [],
+   "ok": true
+  },
+  {
+   "net": "PC1",
+   "soll": [
+    "J1B.15",
+    "RV3.2"
+   ],
+   "fragmente": 1,
+   "fremd": [],
+   "ok": true
+  },
+  {
+   "net": "PC0",
+   "soll": [
+    "J1B.16",
+    "RV4.2"
+   ],
+   "fragmente": 1,
+   "fremd": [],
+   "ok": true
+  },
+  {
+   "net": "PB14",
+   "soll": [
+    "J1B.17",
+    "R5.1"
+   ],
+   "fragmente": 1,
+   "fremd": [],
+   "ok": true
+  },
+  {
+   "net": "VPOT",
+   "soll": [
+    "R9.2",
+    "RV1.3",
+    "RV2.3",
+    "RV3.3",
+    "RV4.3"
+   ],
+   "fragmente": 1,
+   "fremd": [],
+   "ok": true
+  },
+  {
+   "net": "LED1_A",
+   "soll": [
+    "R4.2",
+    "LED1.A"
+   ],
+   "fragmente": 1,
+   "fremd": [],
+   "ok": true
+  },
+  {
+   "net": "LED2_A",
+   "soll": [
+    "R5.2",
+    "LED2.A"
+   ],
+   "fragmente": 1,
+   "fremd": [],
+   "ok": true
+  },
+  {
+   "net": "BYP",
+   "soll": [
+    "U1.7",
+    "C5.1"
+   ],
+   "fragmente": 1,
+   "fremd": [],
+   "ok": true
+  },
+  {
+   "net": "AOUT",
+   "soll": [
+    "U1.5",
+    "C6.1",
+    "R8.1"
+   ],
+   "fragmente": 1,
+   "fremd": [],
+   "ok": true
+  },
+  {
+   "net": "SPK_P",
+   "soll": [
+    "C6.2",
+    "J2.1"
+   ],
+   "fragmente": 1,
+   "fremd": [],
+   "ok": true
+  },
+  {
+   "net": "ZOB",
+   "soll": [
+    "R8.2",
+    "C7.1"
+   ],
+   "fragmente": 1,
+   "fremd": [],
+   "ok": true
+  }
+ ],
+ "extra_contacts": [],
+ "open_pads": [
+  {
+   "pad": "U1.1",
+   "verbunden_mit": [],
+   "bahnen": []
+  },
+  {
+   "pad": "U1.8",
+   "verbunden_mit": [],
+   "bahnen": []
+  },
+  {
+   "pad": "J1B.10",
+   "verbunden_mit": [],
+   "bahnen": []
+  },
+  {
+   "pad": "J1B.12",
+   "verbunden_mit": [],
+   "bahnen": []
+  },
+  {
+   "pad": "J1B.13",
+   "verbunden_mit": [],
+   "bahnen": []
+  },
+  {
+   "pad": "J1B.14",
+   "verbunden_mit": [],
+   "bahnen": []
+  },
+  {
+   "pad": "SW1.2",
+   "verbunden_mit": [],
+   "bahnen": []
+  },
+  {
+   "pad": "SW1.3",
+   "verbunden_mit": [],
+   "bahnen": []
+  },
+  {
+   "pad": "SW2.2",
+   "verbunden_mit": [],
+   "bahnen": []
+  },
+  {
+   "pad": "SW2.3",
+   "verbunden_mit": [],
+   "bahnen": []
+  },
+  {
+   "pad": "SW3.2",
+   "verbunden_mit": [],
+   "bahnen": []
+  },
+  {
+   "pad": "SW3.3",
+   "verbunden_mit": [],
+   "bahnen": []
+  }
+ ],
+ "decl_mismatch": [],
+ "gnd_ohne_zone_gruppen": [
+  [
+   "J1A.8"
+  ],
+  [
+   "J1B.11"
+  ],
+  [
+   "J1B.18"
+  ],
+  [
+   "R7.2"
+  ],
+  [
+   "C2.2"
+  ],
+  [
+   "U1.2"
+  ],
+  [
+   "U1.4"
+  ],
+  [
+   "C3.2"
+  ],
+  [
+   "C4.2"
+  ],
+  [
+   "C5.2"
+  ],
+  [
+   "C7.2"
+  ],
+  [
+   "J2.2"
+  ],
+  [
+   "RV1.1"
+  ],
+  [
+   "RV2.1"
+  ],
+  [
+   "RV3.1"
+  ],
+  [
+   "RV4.1"
+  ],
+  [
+   "SW1.4"
+  ],
+  [
+   "SW2.4"
+  ],
+  [
+   "SW3.4"
+  ],
+  [
+   "LED1.K"
+  ],
+  [
+   "LED2.K"
+  ]
+ ],
+ "spokes": {
+  "J1A.8": {
+   "stege_ok": 2,
+   "winkel": 0.0
+  },
+  "J1B.11": {
+   "stege_ok": 2,
+   "winkel": 45.0
+  },
+  "J1B.18": {
+   "stege_ok": 2,
+   "winkel": 0.0
+  },
+  "RV1.1": {
+   "stege_ok": 4,
+   "winkel": 45.0
+  },
+  "RV2.1": {
+   "stege_ok": 4,
+   "winkel": 45.0
+  },
+  "RV3.1": {
+   "stege_ok": 4,
+   "winkel": 45.0
+  },
+  "RV4.1": {
+   "stege_ok": 4,
+   "winkel": 45.0
+  },
+  "SW1.4": {
+   "stege_ok": 4,
+   "winkel": 0.0
+  },
+  "SW2.4": {
+   "stege_ok": 4,
+   "winkel": 0.0
+  },
+  "SW3.4": {
+   "stege_ok": 4,
+   "winkel": 0.0
+  },
+  "LED1.K": {
+   "stege_ok": 4,
+   "winkel": 45.0
+  },
+  "LED2.K": {
+   "stege_ok": 4,
+   "winkel": 45.0
+  },
+  "U1.2": {
+   "stege_ok": 2,
+   "winkel": 0.0
+  },
+  "U1.4": {
+   "stege_ok": 4,
+   "winkel": 45.0
+  },
+  "R7.2": {
+   "stege_ok": 4,
+   "winkel": 0.0
+  },
+  "C2.2": {
+   "stege_ok": 4,
+   "winkel": 45.0
+  },
+  "C3.2": {
+   "stege_ok": 4,
+   "winkel": 45.0
+  },
+  "C4.2": {
+   "stege_ok": 3,
+   "winkel": 0.0
+  },
+  "C5.2": {
+   "stege_ok": 2,
+   "winkel": 0.0
+  },
+  "C7.2": {
+   "stege_ok": 4,
+   "winkel": 45.0
+  },
+  "J2.2": {
+   "stege_ok": 4,
+   "winkel": 0.0
+  }
+ },
+ "zone_labels": 1,
+ "zone_has_stored_fill": false,
+ "drc_verstoesse": [],
+ "drc_minima": {
+  "pad-pad(intern)": {
+   "abstand": 0.5,
+   "paar": [
+    "C4.1",
+    "+5V",
+    "C4.2",
+    "GND"
+   ]
+  },
+  "pad-pad": {
+   "abstand": 1.05,
+   "paar": [
+    "R4.2",
+    "LED1_A",
+    "LED1.K",
+    "GND"
+   ]
+  },
+  "pad-track": {
+   "abstand": 0.55,
+   "paar": [
+    "R1.2",
+    "+3V3",
+    "T43",
+    "PB2"
+   ]
+  },
+  "pad-via": {
+   "abstand": 0.65,
+   "paar": [
+    "C6.2",
+    "SPK_P",
+    "V2",
+    "PA6"
+   ]
+  },
+  "track-track": {
+   "abstand": 0.35,
+   "paar": [
+    "T69",
+    "LED2_A",
+    "T93",
+    "+3V3"
+   ]
+  },
+  "track-via": {
+   "abstand": 0.35,
+   "paar": [
+    "T55",
+    "PC1",
+    "V6",
+    "+3V3"
+   ]
+  },
+  "via-via": {
+   "abstand": 2.2529,
+   "paar": [
+    "V2",
+    "PA6",
+    "V7",
+    "+5V"
+   ]
+  }
+ },
+ "rand_min": {
+  "abstand": 0.37,
+  "objekt": "J1A.2"
+ },
+ "bohrung_bohrung_min": {
+  "abstand": 1.25,
+  "paar": [
+   "C6.2",
+   "V@15.5,40.2"
+  ]
+ },
+ "npth_kupfer_min": {
+  "abstand": 2.3562,
+  "paar": [
+   "H3",
+   "T49"
+  ]
+ },
+ "bahnbreite_abweichungen": [],
+ "offene_bahnenden": []
+}

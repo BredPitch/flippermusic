@@ -1,0 +1,1239 @@
+/**
+ * Audio-Engine: Sample-Synthese + PWM-Ausgabe
+ *
+ * Ausgabeweg Shield:   furi_hal_pwm_start(FuriHalPwmOutputIdTim1PA7, 250 kHz) richtet TIM1 auf PA7 ein
+ *                      (64 MHz / 256 -> ARR = 255, 8 Bit). Der Repetition Counter (RCR = 15) erzeugt nur
+ *                      jede 16. Periode ein Update-Ereignis -> 15.625 Hz Abtastrate. In diesem Interrupt
+ *                      wird der naechste Abtastwert als Tastgrad (CCR1) geschrieben.
+ *                      Auf der Platine glaettet R6/R7/C2 (Tiefpass ca. 7,9 kHz) das PWM zu Audio.
+ * Ausgabeweg intern:   Lautsprecher-Timer TIM16 (PB8) wird ueber furi_hal_speaker_acquire/start belegt
+ *                      und danach genauso auf 8 Bit / 250 kHz / RCR 15 umgestellt.
+ *
+ * Ein eigener Thread rechnet Bloecke a 64 Samples in einen Ringpuffer (1024 Samples = 65 ms),
+ * der Interrupt liest daraus. Beide Seiten schreiben nur ihren eigenen Index.
+ */
+#include "music_studio.h"
+
+#include "ms_math.h"
+#include <stm32wbxx_ll_tim.h>
+#include <lib/infrared/encoder_decoder/infrared.h>
+#include <storage/storage.h>
+
+#define DLY_N    8192u /* Delay-Puffer: 0,52 s */
+#define DLY_MASK (DLY_N - 1u)
+
+#define TAG     "MsAudio"
+#define RB_MASK (MS_RB_SIZE - 1u)
+#define SINE_N  256
+#define SR      ((float)MS_SAMPLE_RATE)
+#define PI_F    MS_PI
+
+#define KEY_LIVE  1
+#define KEY_SEQ   2
+#define KEY_CHAOS 3 /* Ton eines erkannten IR-/Funksignals */
+
+/* Chaos-Signalerkennung */
+#define IR_RING       64u /* IR-Flanken vom Interrupt zum Render-Thread */
+#define IR_US         64u /* Abtastraster des IR-Pins: 1 / 15.625 Hz = 64 us */
+#define IR_RAW_N      128u /* Dauern je Burst fuer den Fingerabdruck unbekannter Protokolle (ganzer Code) */
+#define RF_TAIL       24u /* letzte Pulse vor einer Funkpause bilden den Fingerabdruck */
+#define RF_GAP_US     3500u /* laengere Pause = Ende eines Funkpakets */
+#define RF_MIN_T_US   120u /* kuerzester Puls eines echten Senders (Rauschen ist kuerzer) */
+
+/* ------------------------------------------------------------------ Filter */
+typedef struct {
+    float b0, b1, b2, a1, a2, z1, z2;
+} Biquad;
+
+typedef enum {
+    BqLowpass,
+    BqHighpass,
+    BqBandpass,
+} BqType;
+
+static void bq_set(Biquad* f, BqType type, float fc, float q) {
+    const float w = 2.0f * PI_F * fc / SR;
+    const float c = ms_cosf(w), s = ms_sinf(w), al = s / (2.0f * q);
+    float b0, b1, b2;
+    const float a0 = 1.0f + al, a1 = -2.0f * c, a2 = 1.0f - al;
+    if(type == BqLowpass) {
+        b0 = (1.0f - c) / 2.0f;
+        b1 = 1.0f - c;
+        b2 = b0;
+    } else if(type == BqHighpass) {
+        b0 = (1.0f + c) / 2.0f;
+        b1 = -(1.0f + c);
+        b2 = b0;
+    } else {
+        b0 = al;
+        b1 = 0.0f;
+        b2 = -al;
+    }
+    f->b0 = b0 / a0;
+    f->b1 = b1 / a0;
+    f->b2 = b2 / a0;
+    f->a1 = a1 / a0;
+    f->a2 = a2 / a0;
+    f->z1 = 0.0f;
+    f->z2 = 0.0f;
+}
+
+static inline float bq_run(Biquad* f, float x) {
+    const float y = f->b0 * x + f->z1;
+    f->z1 = f->b1 * x - f->a1 * y + f->z2;
+    f->z2 = f->b2 * x - f->a2 * y;
+    return y;
+}
+
+/* ------------------------------------------------------------------ Stimmen */
+typedef enum {
+    DrumKick,
+    DrumSnare,
+    DrumHat,
+    DrumClap,
+    DrumSample, /* Sample von der SD-Karte */
+} DrumType;
+
+typedef struct {
+    bool active;
+    DrumType type;
+    uint8_t track;
+    uint32_t n, len;
+    float amp, env_a, env_b, k_a, k_b, pitch_env, k_p, ph;
+    float tf; /* Tonhoehenfaktor (TUNE) */
+    const int8_t* smp;
+    float pos, rate;
+    Biquad flt;
+} DrumVoice;
+
+typedef enum {
+    StageAttack,
+    StageDecay,
+    StageSustain,
+    StageRelease,
+} EnvStage;
+
+typedef struct {
+    bool active;
+    uint8_t key;
+    uint8_t note;
+    uint32_t age;
+    float ph, dt, dt_target, env, tri;
+    bool pluck; /* feste kurze Huellkurve (Chaos-Ton), unabhaengig von den Potis */
+    EnvStage stage;
+} SynthVoice;
+
+struct MsEngine {
+    MsParams* p;
+    MsPattern* pat;
+    MsOutput out;
+    bool output_on;
+
+    /* Ringpuffer: rb_w schreibt nur der Render-Thread, rb_r nur der Interrupt */
+    uint8_t rb[MS_RB_SIZE];
+    volatile uint32_t rb_r;
+    volatile uint32_t rb_w;
+    volatile uint32_t underruns;
+    /* Diagnose (nur Log-Stufe debug): Signalpegel je Sekunde */
+    uint8_t dbg_min, dbg_max;
+    uint32_t dbg_n;
+
+    FuriThread* thread;
+    volatile bool thread_run;
+    FuriMessageQueue* queue;
+
+    DrumVoice drums[MS_DRUM_VOICES];
+    SynthVoice syn[MS_SYNTH_VOICES];
+    uint32_t voice_age;
+    float svf_ic1, svf_ic2, svf_a1, svf_a2, svf_a3;
+    uint32_t noise;
+    float sine[SINE_N + 1];
+
+    volatile bool playing;
+    volatile int8_t step;
+    volatile uint32_t countdown;
+    volatile uint32_t step_len;
+    uint32_t seq_gate;
+
+    /* Chaos-Modus */
+    bool ir_prev; /* nur Interrupt */
+    uint8_t sig_drum; /* letzter Klang eines erkannten Signals (fuer Wiederholungen) */
+    int8_t sig_semis;
+    volatile uint32_t ir_edges; /* Interrupt zaehlt, Render-Thread liest */
+    uint32_t ir_seen;
+    uint32_t ir_quiet; /* Samples seit der letzten IR-Aktivitaet */
+    float ir_meter;
+    uint32_t rf_seen;
+    float rf_fast, rf_slow, rf_act;
+
+    /* Signalerkennung: verschiedene Fernbedienungen/Tasten -> verschiedene Klaenge */
+    uint32_t now; /* Samples seit Start (Render-Thread) */
+    uint32_t chaos_gate; /* Restdauer des Chaos-Tons */
+    uint16_t ir_ring[IR_RING]; /* Bit 15 = Pegel (true = Lichtpuls), Bits 0..14 = Dauer in Samples */
+    volatile uint32_t ir_rw; /* schreibt der Interrupt */
+    volatile uint32_t ir_rr; /* schreibt der Render-Thread */
+    uint16_t ir_cnt; /* Interrupt: Samples seit der letzten Flanke */
+    InfraredDecoderHandler* ir_dec;
+    bool ir_burst; /* Burst laeuft, noch nicht ausgewertet */
+    bool ir_burst_known; /* in diesem Burst wurde ein Protokoll erkannt */
+    uint8_t ir_raw_n;
+    uint16_t ir_raw[IR_RAW_N];
+    uint32_t rf_tail[RF_TAIL];
+    uint32_t rf_n; /* Pulse seit der letzten Funkpause */
+    uint32_t rf_prev_hash, rf_prev_t, rf_last_hash, rf_last_t;
+
+    /* Effekte (App 2.2) */
+    float glide_dt; /* Tonhoehe der letzten Note, Startpunkt fuer Glide */
+    float env_follow; /* Huellkurve der lautesten Synth-Stimme (Env-Mod) */
+    int16_t* dly; /* Delay-Puffer, NULL = kein Speicher */
+    uint32_t dly_w;
+    float dly_lp; /* Tiefpass in der Rueckkopplung (analoger Charakter) */
+    uint8_t crush_cnt;
+    float crush_hold;
+};
+
+static inline float noise_next(MsEngine* e) {
+    /* xorshift32 */
+    uint32_t x = e->noise;
+    x ^= x << 13;
+    x ^= x >> 17;
+    x ^= x << 5;
+    e->noise = x;
+    return (float)(int32_t)x * (1.0f / 2147483648.0f);
+}
+
+static inline float sine_lookup(const MsEngine* e, float ph) {
+    const float idx = ph * SINE_N;
+    const int i = (int)idx;
+    const float fr = idx - (float)i;
+    return e->sine[i] + (e->sine[i + 1] - e->sine[i]) * fr;
+}
+
+static inline float poly_blep(float t, float dt) {
+    if(t < dt) {
+        t /= dt;
+        return t + t - t * t - 1.0f;
+    }
+    if(t > 1.0f - dt) {
+        t = (t - 1.0f) / dt;
+        return t * t + t + t + 1.0f;
+    }
+    return 0.0f;
+}
+
+/* ------------------------------------------------------------------ Drums */
+static void drum_trigger_ex(MsEngine* e, uint8_t track, float amp, int semis) {
+    /* freie Stimme suchen, sonst die am weitesten fortgeschrittene ersetzen */
+    DrumVoice* v = &e->drums[0];
+    for(size_t i = 0; i < MS_DRUM_VOICES; i++) {
+        if(!e->drums[i].active) {
+            v = &e->drums[i];
+            break;
+        }
+        if(e->drums[i].n > v->n) v = &e->drums[i];
+    }
+    if(track > 3) track = 3;
+    const MsParams* p = e->p;
+    /* RELEASE-Poti verlaengert/verkuerzt das Ausklingen (Faktor 0,35 ... 2,55), DECAY der Spur zusaetzlich x0,25..x4 */
+    const float ds = (0.35f + ((float)p->release / 127.0f) * 2.2f) *
+                     powf(2.0f, ((float)p->ddecay[track] - 64.0f) / 32.0f);
+    const float tf = powf(2.0f, (float)(p->tune[track] + semis) / 12.0f);
+    DrumType type = (DrumType)track;
+    const uint32_t slen = p->smp_len[track];
+    const int8_t* smp = p->smp[track];
+    if(slen && smp) type = DrumSample;
+    memset(v, 0, sizeof(DrumVoice));
+    v->active = true;
+    v->type = type;
+    v->track = track;
+    v->amp = amp;
+    v->tf = tf;
+    v->env_a = 1.0f;
+    v->env_b = 1.0f;
+    const float fmax = 0.45f * SR;
+    switch(type) {
+    case DrumSample:
+        v->smp = smp;
+        v->rate = tf;
+        v->len = (uint32_t)((float)slen / tf);
+        /* DECAY 127 = ganz ausspielen, kleiner = frueher ausblenden */
+        v->k_b = ms_expf(-1.0f / ((0.03f + ((float)p->ddecay[track] / 127.0f) * ((float)p->ddecay[track] / 127.0f) * 3.0f) * SR));
+        v->pos = 0.0f;
+        break;
+    case DrumKick:
+        v->len = (uint32_t)(0.7f * ds * SR);
+        v->k_a = ms_expf(-1.0f / (0.22f * ds * SR));
+        v->pitch_env = 1.0f;
+        v->k_p = ms_expf(-1.0f / (0.035f * SR));
+        break;
+    case DrumSnare:
+        v->len = (uint32_t)(0.45f * ds * SR);
+        v->k_a = ms_expf(-1.0f / (0.06f * ds * SR));
+        v->k_b = ms_expf(-1.0f / (0.11f * ds * SR));
+        bq_set(&v->flt, BqHighpass, MIN(1500.0f * tf, fmax), 0.7f);
+        break;
+    case DrumHat:
+        v->len = (uint32_t)(0.25f * ds * SR);
+        v->k_b = ms_expf(-1.0f / (0.035f * ds * SR));
+        bq_set(&v->flt, BqHighpass, MIN(5000.0f * tf, fmax), 0.7f);
+        break;
+    case DrumClap:
+        v->len = (uint32_t)(0.6f * ds * SR);
+        v->k_b = ms_expf(-1.0f / (0.13f * ds * SR));
+        v->k_a = ms_expf(-1.0f / (0.004f * SR)); /* Abklingen eines Bursts */
+        v->env_b = 0.8f;
+        bq_set(&v->flt, BqBandpass, MIN(1200.0f * tf, fmax), 1.4f);
+        break;
+    }
+}
+
+static void drum_trigger(MsEngine* e, DrumType type, float amp) {
+    drum_trigger_ex(e, (uint8_t)type, amp, 0);
+}
+
+static float drum_sample(MsEngine* e, DrumVoice* v) {
+    float y = 0.0f;
+    switch(v->type) {
+    case DrumKick: {
+        const float f = (50.0f + 110.0f * v->pitch_env) * v->tf;
+        v->pitch_env *= v->k_p;
+        v->ph += f / SR;
+        if(v->ph >= 1.0f) v->ph -= 1.0f;
+        y = sine_lookup(e, v->ph) * v->env_a * 1.1f;
+        v->env_a *= v->k_a;
+        break;
+    }
+    case DrumSnare:
+        v->ph += 185.0f * v->tf / SR;
+        if(v->ph >= 1.0f) v->ph -= 1.0f;
+        y = sine_lookup(e, v->ph) * v->env_a * 0.55f + bq_run(&v->flt, noise_next(e)) * v->env_b * 0.75f;
+        v->env_a *= v->k_a;
+        v->env_b *= v->k_b;
+        break;
+    case DrumHat:
+        y = bq_run(&v->flt, noise_next(e)) * v->env_b * 0.7f;
+        v->env_b *= v->k_b;
+        break;
+    case DrumSample: {
+        /* lineare Interpolation; die Laenge ist beim Ausloesen auf das Sample begrenzt */
+        const uint32_t i = (uint32_t)v->pos;
+        const float fr = v->pos - (float)i;
+        const float a = (float)v->smp[i], b = (float)v->smp[i + 1u]; /* Puffer hat ein Schutz-Sample am Ende */
+        y = (a + (b - a) * fr) * (1.0f / 128.0f) * v->env_b * 1.1f;
+        v->env_b *= v->k_b;
+        v->pos += v->rate;
+        break;
+    }
+    case DrumClap: {
+        const uint32_t burst = (uint32_t)(0.01f * SR);
+        float env;
+        if(v->n < 3 * burst) {
+            if(v->n % burst == 0) v->env_a = 1.0f; /* neuer Burst */
+            env = v->env_a;
+            v->env_a *= v->k_a;
+        } else {
+            env = v->env_b;
+            v->env_b *= v->k_b;
+        }
+        y = bq_run(&v->flt, noise_next(e)) * env * 1.6f;
+        break;
+    }
+    }
+    v->n++;
+    if(v->n >= v->len) v->active = false;
+    return y * v->amp;
+}
+
+/* ------------------------------------------------------------------ Synth */
+static float midi_to_hz(uint8_t note) {
+    return 440.0f * powf(2.0f, ((float)note - 69.0f) / 12.0f);
+}
+
+static void synth_note_on(MsEngine* e, uint8_t note, uint8_t key, bool legato, bool pluck) {
+    /* Legato: laufende Stimme derselben Taste nur umstimmen (Tonhoehe aendern ohne neuen Anschlag) */
+    for(size_t i = 0; i < MS_SYNTH_VOICES; i++) {
+        SynthVoice* v = &e->syn[i];
+        if(v->active && v->key == key && v->stage != StageRelease) {
+            if(legato) {
+                v->note = note;
+                v->dt_target = midi_to_hz(note) / SR;
+                if(!e->p->glide) v->dt = v->dt_target;
+                e->glide_dt = v->dt_target;
+                return;
+            }
+            v->stage = StageRelease;
+            v->key = 0;
+        }
+    }
+    SynthVoice* v = NULL;
+    for(size_t i = 0; i < MS_SYNTH_VOICES; i++) {
+        if(!e->syn[i].active) {
+            v = &e->syn[i];
+            break;
+        }
+    }
+    if(!v) { /* aelteste Stimme stehlen */
+        v = &e->syn[0];
+        for(size_t i = 1; i < MS_SYNTH_VOICES; i++)
+            if(e->syn[i].age < v->age) v = &e->syn[i];
+    }
+    memset(v, 0, sizeof(SynthVoice));
+    v->active = true;
+    v->key = key;
+    v->note = note;
+    v->age = ++e->voice_age;
+    v->dt_target = midi_to_hz(note) / SR;
+    v->pluck = pluck;
+    /* GLIDE: neue Note startet bei der Tonhoehe der vorherigen und gleitet hin */
+    v->dt = (!pluck && e->p->glide && e->glide_dt > 0.0f) ? e->glide_dt : v->dt_target;
+    if(!pluck) e->glide_dt = v->dt_target;
+    v->stage = StageAttack;
+    if(pluck) v->env = 1.0f;
+}
+
+static void synth_note_off(MsEngine* e, uint8_t key) {
+    for(size_t i = 0; i < MS_SYNTH_VOICES; i++) {
+        SynthVoice* v = &e->syn[i];
+        if(v->active && v->key == key && v->stage != StageRelease) {
+            v->stage = StageRelease;
+            v->key = 0;
+        }
+    }
+}
+
+typedef struct {
+    float atk_inc, dec_k, sus, rel_k;
+    float glide_k; /* Anteil je Sample, um den die Tonhoehe zum Ziel gleitet */
+    float pluck_k; /* Ausklingen des Chaos-Tons */
+    uint8_t wave;
+} EnvCoeffs;
+
+static float synth_sample(SynthVoice* v, const EnvCoeffs* c, const MsEngine* e) {
+    if(v->dt != v->dt_target) {
+        v->dt += (v->dt_target - v->dt) * c->glide_k;
+        const float diff = v->dt_target - v->dt;
+        if(diff < 1e-7f && diff > -1e-7f) v->dt = v->dt_target;
+    }
+    if(v->pluck) {
+        v->env *= (v->stage == StageRelease) ? c->rel_k : c->pluck_k;
+        if(v->env < 0.0005f) {
+            v->active = false;
+            return 0.0f;
+        }
+    } else
+    switch(v->stage) {
+    case StageAttack:
+        v->env += c->atk_inc;
+        if(v->env >= 1.0f) {
+            v->env = 1.0f;
+            v->stage = StageDecay;
+        }
+        break;
+    case StageDecay:
+        v->env = c->sus + (v->env - c->sus) * c->dec_k;
+        if(v->env - c->sus < 0.001f) v->stage = StageSustain;
+        break;
+    case StageSustain:
+        v->env = c->sus;
+        break;
+    case StageRelease:
+        v->env *= c->rel_k;
+        if(v->env < 0.0005f) {
+            v->active = false;
+            return 0.0f;
+        }
+        break;
+    }
+    const float p = v->ph, dt = v->dt;
+    float x;
+    switch(c->wave) {
+    case MsWaveSine:
+        x = sine_lookup(e, p);
+        break;
+    case MsWaveSquare:
+        x = (p < 0.5f) ? 1.0f : -1.0f;
+        x += poly_blep(p, dt);
+        x -= poly_blep((p < 0.5f) ? p + 0.5f : p - 0.5f, dt);
+        break;
+    case MsWaveSaw:
+        x = 2.0f * p - 1.0f;
+        x -= poly_blep(p, dt);
+        break;
+    default: { /* Dreieck = integriertes Rechteck */
+        float sq = (p < 0.5f) ? 1.0f : -1.0f;
+        sq += poly_blep(p, dt);
+        sq -= poly_blep((p < 0.5f) ? p + 0.5f : p - 0.5f, dt);
+        v->tri = (v->tri + sq * 4.0f * dt) * 0.999f;
+        x = v->tri;
+        break;
+    }
+    }
+    v->ph += dt;
+    if(v->ph >= 1.0f) v->ph -= 1.0f;
+    return x * v->env * 0.45f;
+}
+
+/* ------------------------------------------------------------------ Sequencer */
+static uint32_t step_samples(uint8_t bpm) {
+    if(bpm < MS_BPM_MIN) bpm = MS_BPM_MIN;
+    if(bpm > MS_BPM_MAX) bpm = MS_BPM_MAX;
+    return (MS_SAMPLE_RATE * 15u) / bpm; /* Sechzehntel: 60 s / BPM / 4 */
+}
+
+static inline uint32_t rnd_next(MsEngine* e) {
+    uint32_t x = e->noise;
+    x ^= x << 13;
+    x ^= x >> 17;
+    x ^= x << 5;
+    e->noise = x;
+    return x;
+}
+
+/* Chaos-Zufall: zu Beginn jedes Takts eine Drum-Aenderung und manchmal eine neue Synth-Note.
+ * Geaendert wird nur die Ueberlagerung (flip / chaos_notes), nie das eigentliche Pattern. */
+static void chaos_mutate(MsEngine* e) {
+    static const uint8_t scale[7] = {0, 3, 5, 7, 10, 12, 15}; /* Moll-Pentatonik */
+    MsPattern* pat = e->pat;
+    uint32_t r = rnd_next(e);
+    const uint8_t t = (uint8_t)(r % 4u), st = (uint8_t)((r >> 8) % MS_STEPS);
+    pat->flip[t][st] = !pat->flip[t][st];
+    r = rnd_next(e);
+    if(r & 1u) {
+        const uint8_t sn = (uint8_t)((r >> 4) % MS_STEPS);
+        const uint32_t k = (r >> 12) % 9u;
+        pat->chaos_notes[sn] = (k >= 7u) ? MS_REST : (uint8_t)(48u + scale[k]);
+    }
+}
+
+static void seq_do_step(MsEngine* e) {
+    const int8_t s = e->step;
+    static const DrumType map[4] = {DrumKick, DrumSnare, DrumHat, DrumClap};
+    if(s == 0 && e->p->chaos_on && e->p->chaos_random) chaos_mutate(e);
+    for(size_t t = 0; t < 4; t++) {
+        if(ms_step_on(e->pat, e->p, t, s)) drum_trigger(e, map[t], 1.0f);
+    }
+    const uint8_t note = ms_step_note(e->pat, e->p, s);
+    if(note != MS_NO_NOTE) {
+        synth_note_on(e, note, KEY_SEQ, false, false);
+        e->seq_gate = (e->step_len * 4u) / 5u; /* Note klingt 80 % des Schritts */
+    }
+}
+
+/* ------------------------------------------------------------------ Render */
+static void handle_events(MsEngine* e) {
+    MsEvent ev;
+    while(furi_message_queue_get(e->queue, &ev, 0) == FuriStatusOk) {
+        switch(ev.type) {
+        case MsEvNoteOn:
+            synth_note_on(e, ev.a, KEY_LIVE, ev.b != 0, false);
+            break;
+        case MsEvNoteOff:
+            synth_note_off(e, KEY_LIVE);
+            break;
+        case MsEvDrum:
+            if(ev.a < 4) drum_trigger(e, (DrumType)ev.a, 1.0f);
+            break;
+        case MsEvPlay:
+            e->step_len = step_samples(e->p->bpm);
+            e->step = -1;
+            e->countdown = 0;
+            e->playing = true;
+            break;
+        case MsEvDrumsOff:
+            for(size_t i = 0; i < MS_DRUM_VOICES; i++) e->drums[i].active = false;
+            break;
+        case MsEvStop:
+            e->playing = false;
+            e->step = -1;
+            synth_note_off(e, KEY_SEQ);
+            break;
+        }
+    }
+}
+
+/* ------------------------------------------------------------------ Chaos: Signale unterscheiden
+ * Jedes erkannte Signal spielt einen Drum-Schlag plus einen kurzen Synth-Ton.
+ * "dev" waehlt den Drum-Klang (welche Fernbedienung / welcher Sender), "cmd" die Tonhoehe (welche Taste).
+ * Gleiches Signal -> immer gleicher Klang. Wiederholcodes (Taste gehalten) -> nur Drum, als Wirbel. */
+static uint32_t fnv1a(uint32_t h, uint32_t v) {
+    for(int i = 0; i < 4; i++) {
+        h ^= (v >> (8 * i)) & 0xFFu;
+        h *= 16777619u;
+    }
+    return h;
+}
+
+static void sig_play(MsEngine* e, uint32_t dev, uint32_t cmd, bool repeat) {
+    static const uint8_t scale[7] = {0, 3, 5, 7, 10, 12, 15}; /* Moll-Pentatonik wie der Chaos-Zufall */
+    /* jede Taste: eigener Drum-Klang, eigene Stimmung, eigener Ton; das Geraet faerbt alles mit */
+    const uint32_t h = fnv1a(fnv1a(2166136261u, dev), cmd);
+    const uint32_t key = h ^ (h >> 16);
+    e->sig_drum = (uint8_t)(key % 4u);
+    e->sig_semis = (int8_t)((int)((key >> 2) % 13u) - 6);
+    drum_trigger_ex(e, e->sig_drum, repeat ? 0.6f : 0.9f, e->sig_semis);
+    if(repeat) return;
+    const uint8_t note = (uint8_t)(48u + scale[(key >> 6) % 7u] + 12u * ((key >> 9) % 2u));
+    synth_note_on(e, note, KEY_CHAOS, false, true);
+    e->chaos_gate = MS_SAMPLE_RATE / 3u; /* 330 ms */
+}
+
+static void sig_show(MsEngine* e, MsSigSource src, uint8_t proto, uint32_t addr, uint32_t cmd) {
+    MsParams* p = e->p;
+    p->sig_src = (uint8_t)src;
+    p->sig_proto = proto;
+    p->sig_addr = addr;
+    p->sig_cmd = cmd;
+    p->sig_seq++;
+    FURI_LOG_I(TAG, "Signal src %u proto %u addr %lX cmd %lX", src, proto, (unsigned long)addr, (unsigned long)cmd);
+}
+
+static void ir_message(MsEngine* e, const InfraredMessage* m) {
+    e->ir_burst_known = true;
+    const uint32_t dev = fnv1a(fnv1a(2166136261u, m->protocol), m->address);
+    sig_play(e, dev, m->command, m->repeat);
+    if(!m->repeat) sig_show(e, MsSigIr, (uint8_t)m->protocol, m->address, m->command);
+}
+
+/* Burst ohne bekanntes Protokoll: Fingerabdruck aus den relativen Puls-/Pausenlaengen */
+static void ir_raw_finish(MsEngine* e) {
+    if(e->ir_raw_n < 8u) return;
+    uint32_t t = 0xFFFFu;
+    for(size_t i = 0; i < e->ir_raw_n; i++)
+        if(e->ir_raw[i] < t) t = e->ir_raw[i];
+    if(t == 0u) t = 1u;
+    uint32_t h = 2166136261u;
+    for(size_t i = 0; i < e->ir_raw_n; i++) {
+        uint32_t q = (e->ir_raw[i] * 2u + t) / (2u * t); /* Vielfaches der kuerzesten Dauer, gerundet */
+        if(q > 15u) q = 15u;
+        h = fnv1a(h, q);
+    }
+    sig_play(e, h >> 16, h & 0xFFFFu, false);
+    sig_show(e, MsSigIrRaw, 0, 0, h & 0xFFFFu);
+}
+
+static void ir_process(MsEngine* e) {
+    while(e->ir_rr != e->ir_rw) {
+        const uint16_t v = e->ir_ring[e->ir_rr & (IR_RING - 1u)];
+        e->ir_rr = e->ir_rr + 1u;
+        const bool level = (v & 0x8000u) != 0u;
+        const uint32_t samples = v & 0x7FFFu;
+        if(!level && samples * IR_US > 30000u) { /* lange Pause: naechster Burst beginnt */
+            e->ir_burst = true;
+            e->ir_burst_known = false;
+            e->ir_raw_n = 0;
+        } else if(e->ir_raw_n < IR_RAW_N) {
+            e->ir_raw[e->ir_raw_n++] = (uint16_t)samples;
+        }
+        const InfraredMessage* m = infrared_decode(e->ir_dec, level, samples * IR_US);
+        if(m) ir_message(e, m);
+    }
+}
+
+/* Ruhe nach einem Burst: Protokolle mit variabler Laenge abschliessen, sonst Fingerabdruck */
+static void ir_burst_end(MsEngine* e) {
+    if(!e->ir_burst) return;
+    e->ir_burst = false;
+    const InfraredMessage* m = infrared_check_decoder_ready(e->ir_dec);
+    if(m) ir_message(e, m);
+    if(!e->ir_burst_known) ir_raw_finish(e);
+}
+
+/* Funk: Ende eines Pakets. Ein echter Sender wiederholt sein Paket mehrfach; erst wenn derselbe
+ * Fingerabdruck zweimal hintereinander kommt, zaehlt er (zufaelliges Rauschen wiederholt sich nicht). */
+static void rf_packet_end(MsEngine* e) {
+    if(e->rf_n < RF_TAIL) {
+        e->rf_n = 0;
+        return;
+    }
+    uint32_t t = 0xFFFFFFFFu;
+    for(size_t i = 0; i < RF_TAIL; i++) {
+        const uint32_t d = e->rf_tail[i] & 0x7FFFFFFFu;
+        if(d < t) t = d;
+    }
+    if(t >= RF_MIN_T_US) {
+        uint32_t h = 2166136261u;
+        for(uint32_t i = e->rf_n - RF_TAIL; i < e->rf_n; i++) { /* aelteste zuerst */
+            const uint32_t v = e->rf_tail[i % RF_TAIL];
+            uint32_t q = ((v & 0x7FFFFFFFu) * 2u + t) / (2u * t);
+            if(q > 15u) q = 15u;
+            h = fnv1a(h, q | ((v >> 27) & 0x10u));
+        }
+        const uint32_t window = (MS_SAMPLE_RATE * 3u) / 10u; /* 300 ms */
+        if(h == e->rf_prev_hash && e->now - e->rf_prev_t < window) {
+            const bool again = (h == e->rf_last_hash) && (e->now - e->rf_last_t < MS_SAMPLE_RATE / 4u);
+            if(!again) {
+                const bool held = (h == e->rf_last_hash) && (e->now - e->rf_last_t < window * 2u);
+                sig_play(e, h >> 16, h & 0xFFFFu, held);
+                if(!held) sig_show(e, MsSigRf, 0, 0, h & 0xFFFFu);
+                e->rf_last_hash = h;
+                e->rf_last_t = e->now;
+            }
+        }
+        e->rf_prev_hash = h;
+        e->rf_prev_t = e->now;
+    }
+    e->rf_n = 0;
+}
+
+static void rf_process(MsEngine* e) {
+    MsRfRing* ring = &e->p->rf;
+    uint32_t r = ring->r;
+    const uint32_t w = ring->w;
+    while(r != w) {
+        const uint32_t v = ring->buf[r & (MS_RF_RING - 1u)];
+        r++;
+        const uint32_t d = v & 0x7FFFFFFFu;
+        if(d >= RF_GAP_US) {
+            rf_packet_end(e);
+        } else if(d >= 20u) { /* Stoerspitzen ignorieren */
+            e->rf_tail[e->rf_n % RF_TAIL] = v;
+            e->rf_n++;
+        }
+    }
+    ring->r = r;
+}
+
+/* Chaos-Auswertung je Block: IR- und Funksignale erkennen, Funkaktivitaet oeffnet das Filter */
+static float chaos_block(MsEngine* e, size_t n) {
+    MsParams* p = e->p;
+    e->now += n;
+    if(!p->chaos_on) {
+        p->meter_ir = 0;
+        p->meter_rf = 0;
+        e->rf_act = 0.0f;
+        e->ir_rr = e->ir_rw; /* Puffer leeren */
+        p->rf.r = p->rf.w;
+        e->rf_n = 0;
+        return 0.0f;
+    }
+    /* Infrarot: Flanken dekodieren; 25 ms Ruhe beendet einen Burst */
+    if(p->chaos_ir && e->ir_dec) ir_process(e);
+    const uint32_t ir = e->ir_edges;
+    if(ir != e->ir_seen) {
+        e->ir_seen = ir;
+        e->ir_quiet = 0;
+        e->ir_meter = 1.0f;
+    } else {
+        if(e->ir_quiet < 0x40000000u) e->ir_quiet += n;
+        e->ir_meter *= 0.97f;
+        if(e->ir_dec && e->ir_quiet >= (MS_SAMPLE_RATE * 25u) / 1000u) ir_burst_end(e);
+    }
+    p->meter_ir = (uint8_t)(e->ir_meter * 100.0f);
+    if(p->chaos_rf) {
+        rf_process(e);
+    } else {
+        p->rf.r = p->rf.w;
+        e->rf_n = 0;
+    }
+    /* Funk: Flanken pro Block, schneller gegen langsamen Mittelwert (gleichbleibendes Grundrauschen wird herausgerechnet) */
+    float act = 0.0f;
+    if(p->chaos_rf) {
+        const uint32_t rf = p->rf_edges;
+        const float d = (float)(rf - e->rf_seen);
+        e->rf_seen = rf;
+        e->rf_fast = e->rf_fast * 0.6f + d * 0.4f;
+        e->rf_slow = e->rf_slow * 0.995f + d * 0.005f;
+        /* Aenderung in beide Richtungen zaehlt: ein Sender verdraengt das Rauschen (andere Flankenrate) */
+        act = 2.0f * (e->rf_fast - e->rf_slow) / (e->rf_slow + 4.0f);
+        if(act < 0.0f) act = -act;
+        if(act > 1.0f) act = 1.0f;
+    }
+    e->rf_act = e->rf_act * 0.9f + act * 0.1f;
+    p->meter_rf = (uint8_t)(e->rf_act * 100.0f);
+    return e->rf_act * ((float)p->chaos_depth / 127.0f);
+}
+
+static void render_block(MsEngine* e, uint8_t* out, size_t n) {
+    const MsParams* p = e->p;
+    const float rf_open = chaos_block(e, n);
+    /* Hüllkurven-Koeffizienten (Potis wirken live) */
+    EnvCoeffs c;
+    const float a = (float)p->attack / 127.0f, d = (float)p->decay / 127.0f, r = (float)p->release / 127.0f;
+    c.atk_inc = 1.0f / ((0.003f + a * a * 1.5f) * SR);
+    c.dec_k = ms_expf(-1.0f / ((0.05f + d * d * 1.5f) * SR / 4.0f));
+    c.sus = (float)p->sustain / 127.0f;
+    c.rel_k = ms_expf(-1.0f / ((0.02f + r * r * 2.5f) * SR / 4.0f));
+    c.wave = p->wave;
+    const float gl = (float)p->glide / 127.0f;
+    c.glide_k = p->glide ? 1.0f - ms_expf(-1.0f / ((0.005f + gl * gl * 0.6f) * SR)) : 1.0f;
+    c.pluck_k = ms_expf(-1.0f / (0.12f * SR));
+    /* ENV MOD: lauteste Synth-Stimme (Stand vom letzten Block) oeffnet das Filter, wie beim 303 */
+    float env_now = 0.0f;
+    for(size_t v = 0; v < MS_SYNTH_VOICES; v++)
+        if(e->syn[v].active && e->syn[v].env > env_now) env_now = e->syn[v].env;
+    e->env_follow = env_now;
+    /* Master-Tiefpass (TPT-SVF): FILTER = Grenzfrequenz, RESONANCE = Resonanz */
+    float fpos = (float)p->filter / 127.0f + rf_open * 0.7f + ((float)p->envmod / 127.0f) * env_now * 0.8f;
+    if(fpos > 1.0f) fpos = 1.0f;
+    float fc = 60.0f * powf(2.0f, fpos * 7.4f);
+    if(fc > 0.42f * SR) fc = 0.42f * SR;
+    const float q = 0.6f + ((float)p->resonance / 127.0f) * 9.0f;
+    const float g = ms_tanf(PI_F * fc / SR), k = 1.0f / q;
+    e->svf_a1 = 1.0f / (1.0f + g * (g + k));
+    e->svf_a2 = g * e->svf_a1;
+    e->svf_a3 = g * e->svf_a2;
+    const float vol = ((float)p->volume / 127.0f) * 0.9f;
+    if(e->playing) e->step_len = step_samples(p->bpm);
+    /* Effekte: DRIVE, DELAY (taktsynchron), CRUSH */
+    const float drive = 1.0f + ((float)p->drive / 127.0f) * ((float)p->drive / 127.0f) * 12.0f;
+    static const uint8_t dly_steps[MS_DLY_TIMES] = {0, 1, 2, 3, 4};
+    uint32_t dly_d = 0;
+    if(e->dly && p->dly_time > 0 && p->dly_time < MS_DLY_TIMES) {
+        dly_d = step_samples(p->bpm) * dly_steps[p->dly_time];
+        if(dly_d > DLY_N - 1u) dly_d = DLY_N - 1u;
+    }
+    const float dly_fb = ((float)p->dly_fb / 127.0f) * 0.85f;
+    const float dly_mix = (float)p->dly_mix / 127.0f;
+    const uint8_t crush_hold = (uint8_t)(1u + (p->crush * 7u) / 127u);
+    const float crush_q = p->crush ? (float)(128u >> ((p->crush * 5u) / 127u)) : 0.0f;
+    /* SWING: gerade Schritte laenger, ungerade kuerzer (bis 2:1, Triolen-Shuffle) */
+    const uint32_t swing_add = (e->step_len * p->swing) / 381u;
+
+    for(size_t i = 0; i < n; i++) {
+        if(e->playing) {
+            if(e->countdown == 0) {
+                e->step = (int8_t)((e->step + 1) % MS_STEPS);
+                seq_do_step(e);
+                e->countdown = (e->step % 2 == 0) ? e->step_len + swing_add : e->step_len - swing_add;
+            }
+            e->countdown--;
+            if(e->seq_gate && --e->seq_gate == 0) synth_note_off(e, KEY_SEQ);
+        }
+        if(e->chaos_gate && --e->chaos_gate == 0) synth_note_off(e, KEY_CHAOS);
+        float s = 0.0f;
+        for(size_t v = 0; v < MS_DRUM_VOICES; v++)
+            if(e->drums[v].active) s += drum_sample(e, &e->drums[v]);
+        for(size_t v = 0; v < MS_SYNTH_VOICES; v++)
+            if(e->syn[v].active) s += synth_sample(&e->syn[v], &c, e);
+        /* Filter */
+        const float v3 = s - e->svf_ic2;
+        const float v1 = e->svf_a1 * e->svf_ic1 + e->svf_a2 * v3;
+        const float v2 = e->svf_ic2 + e->svf_a2 * e->svf_ic1 + e->svf_a3 * v3;
+        e->svf_ic1 = 2.0f * v1 - e->svf_ic1;
+        e->svf_ic2 = 2.0f * v2 - e->svf_ic2;
+        s = v2;
+        if(p->drive) { /* Uebersteuerung mit Pegelausgleich */
+            const float x = s * drive;
+            s = (x / (1.0f + (x < 0.0f ? -x : x))) * (1.6f / (1.0f + 0.04f * drive));
+        }
+        if(dly_d) {
+            const float d = (float)e->dly[(e->dly_w - dly_d) & DLY_MASK] * (1.0f / 8192.0f);
+            e->dly_lp += (d - e->dly_lp) * 0.45f; /* Hoehen in der Rueckkopplung leicht daempfen */
+            float wv = s + e->dly_lp * dly_fb;
+            if(wv > 3.9f) wv = 3.9f;
+            if(wv < -3.9f) wv = -3.9f;
+            e->dly[e->dly_w & DLY_MASK] = (int16_t)(wv * 8192.0f);
+            s += d * dly_mix;
+        } else if(e->dly) {
+            e->dly[e->dly_w & DLY_MASK] = 0;
+        }
+        e->dly_w++;
+        if(p->crush) { /* Abtastrate und Aufloesung reduzieren */
+            if(++e->crush_cnt >= crush_hold) {
+                e->crush_cnt = 0;
+                e->crush_hold = (float)(int32_t)(s * crush_q) / crush_q;
+            }
+            s = e->crush_hold;
+        }
+        s *= vol;
+        /* weiche Begrenzung */
+        if(s > 3.0f) s = 3.0f;
+        if(s < -3.0f) s = -3.0f;
+        s = s * (27.0f + s * s) / (27.0f + 9.0f * s * s);
+        out[i] = (uint8_t)(128.0f + s * 127.0f);
+    }
+}
+
+static int32_t render_thread(void* context) {
+    MsEngine* e = context;
+    uint8_t block[MS_BLOCK];
+    while(e->thread_run) {
+        const uint32_t used = e->rb_w - e->rb_r;
+        if(MS_RB_SIZE - used < MS_BLOCK) {
+            furi_delay_tick(1);
+            continue;
+        }
+        handle_events(e);
+        render_block(e, block, MS_BLOCK);
+        uint32_t w = e->rb_w;
+        for(size_t i = 0; i < MS_BLOCK; i++) {
+            e->rb[(w + i) & RB_MASK] = block[i];
+            if(block[i] < e->dbg_min) e->dbg_min = block[i];
+            if(block[i] > e->dbg_max) e->dbg_max = block[i];
+        }
+        e->dbg_n += MS_BLOCK;
+        if(e->dbg_n >= MS_SAMPLE_RATE) {
+            FURI_LOG_D(
+                TAG,
+                "Level %u..%u (idle 128), filter %u, vol %u, underruns %lu",
+                e->dbg_min,
+                e->dbg_max,
+                e->p->filter,
+                e->p->volume,
+                (unsigned long)e->underruns);
+            e->dbg_n = 0;
+            e->dbg_min = 255;
+            e->dbg_max = 0;
+        }
+        __DMB();
+        e->rb_w = w + MS_BLOCK;
+    }
+    return 0;
+}
+
+/* ------------------------------------------------------------------ Interrupt */
+static void audio_isr(void* context) {
+    MsEngine* e = context;
+    TIM_TypeDef* tim = (e->out == MsOutputShield) ? TIM1 : TIM16;
+    if(!LL_TIM_IsActiveFlag_UPDATE(tim)) return;
+    LL_TIM_ClearFlag_UPDATE(tim);
+    int32_t value = 128;
+    const uint32_t r = e->rb_r;
+    if(r != e->rb_w) {
+        value = e->rb[r & RB_MASK];
+        e->rb_r = r + 1;
+    } else {
+        e->underruns++;
+    }
+    /* Chaos: Rohsignale ohne Pufferverzoegerung dazumischen */
+    const MsParams* p = e->p;
+    if(p->chaos_on) {
+        const int32_t d = p->chaos_depth >> 1; /* 0..63 von 128 */
+        value = 128 + ((value - 128) * (256 - (int32_t)p->chaos_depth)) / 256; /* Platz fuer die Rohsignale */
+        if(p->chaos_ir && p->ir_ready) {
+            const bool ir = !furi_hal_gpio_read(&gpio_infrared_rx); /* aktiv low */
+            if(e->ir_cnt < 0x7FFFu) e->ir_cnt++;
+            if(ir != e->ir_prev) {
+                /* abgelaufene Phase (Pegel + Dauer) an den Decoder im Render-Thread */
+                const uint32_t w = e->ir_rw;
+                if(w - e->ir_rr < IR_RING) {
+                    e->ir_ring[w & (IR_RING - 1u)] = (uint16_t)((e->ir_prev ? 0x8000u : 0u) | e->ir_cnt);
+                    e->ir_rw = w + 1u;
+                }
+                e->ir_cnt = 0;
+                e->ir_prev = ir;
+                e->ir_edges++;
+            }
+            if(ir) value += d;
+        }
+        if(p->chaos_rf) value += p->rf_level ? (d >> 1) : -(d >> 1);
+        if(value < 0) value = 0;
+        if(value > 255) value = 255;
+    }
+    LL_TIM_OC_SetCompareCH1(tim, (uint32_t)value);
+}
+
+/* ------------------------------------------------------------------ API */
+MsEngine* ms_engine_alloc(MsParams* params, MsPattern* pattern) {
+    MsEngine* e = malloc(sizeof(MsEngine));
+    memset(e, 0, sizeof(MsEngine));
+    e->p = params;
+    e->pat = pattern;
+    e->step = -1;
+    e->noise = furi_hal_random_get() | 1u; /* Startwert fuer Rauschen und Chaos-Zufall, nie 0 */
+    for(size_t i = 0; i <= SINE_N; i++) {
+        e->sine[i] = ms_sinf(2.0f * PI_F * (float)i / (float)SINE_N);
+    }
+    e->ir_dec = infrared_alloc_decoder();
+    e->dly = malloc(DLY_N * sizeof(int16_t));
+    memset(e->dly, 0, DLY_N * sizeof(int16_t));
+    e->queue = furi_message_queue_alloc(32, sizeof(MsEvent));
+    e->thread = furi_thread_alloc_ex("MsAudio", 3072, render_thread, e);
+    furi_thread_set_priority(e->thread, FuriThreadPriorityHigh);
+    return e;
+}
+
+void ms_engine_free(MsEngine* e) {
+    ms_engine_stop(e);
+    furi_thread_free(e->thread);
+    furi_message_queue_free(e->queue);
+    if(e->ir_dec) infrared_free_decoder(e->ir_dec);
+    free(e->dly);
+    for(uint8_t t = 0; t < MS_TRACKS - 1; t++) ms_engine_load_sample(e, t, NULL);
+    free(e);
+}
+
+bool ms_engine_start(MsEngine* e, MsOutput output) {
+    if(e->output_on) ms_engine_stop(e);
+    e->out = output;
+
+    /* Puffer halb mit Ruhepegel (Tastgrad 50 %) vorfuellen */
+    e->rb_r = 0;
+    for(size_t i = 0; i < MS_RB_SIZE / 2; i++) e->rb[i] = 128;
+    e->rb_w = MS_RB_SIZE / 2;
+    e->underruns = 0;
+    e->dbg_n = 0;
+    e->dbg_min = 255;
+    e->dbg_max = 0;
+
+    e->thread_run = true;
+    furi_thread_start(e->thread);
+
+    if(output == MsOutputShield) {
+        furi_hal_power_insomnia_enter(); /* kein STOP2-Schlaf, solange TIM1 laeuft */
+        furi_hal_pwm_start(FuriHalPwmOutputIdTim1PA7, MS_PWM_FREQ, 50);
+        LL_TIM_SetRepetitionCounter(TIM1, MS_PWM_REPEAT - 1u);
+        LL_TIM_GenerateEvent_UPDATE(TIM1);
+        LL_TIM_ClearFlag_UPDATE(TIM1);
+        furi_hal_interrupt_set_isr(FuriHalInterruptIdTim1UpTim16, audio_isr, e);
+        LL_TIM_EnableIT_UPDATE(TIM1);
+    } else {
+        if(!furi_hal_speaker_acquire(1000)) {
+            FURI_LOG_E(TAG, "Lautsprecher belegt");
+            e->thread_run = false;
+            furi_thread_join(e->thread);
+            return false;
+        }
+        furi_hal_speaker_start(1000.0f, 0.5f); /* Pin, Takt und Kanal einrichten */
+        LL_TIM_DisableCounter(TIM16);
+        LL_TIM_SetPrescaler(TIM16, 0);
+        LL_TIM_SetAutoReload(TIM16, 255);
+        LL_TIM_SetRepetitionCounter(TIM16, MS_PWM_REPEAT - 1u);
+        LL_TIM_OC_SetCompareCH1(TIM16, 128);
+        LL_TIM_OC_EnablePreload(TIM16, LL_TIM_CHANNEL_CH1); /* neuer Tastgrad erst ab naechster Periode */
+        LL_TIM_GenerateEvent_UPDATE(TIM16);
+        LL_TIM_ClearFlag_UPDATE(TIM16);
+        furi_hal_interrupt_set_isr(FuriHalInterruptIdTim1UpTim16, audio_isr, e);
+        LL_TIM_EnableIT_UPDATE(TIM16);
+        LL_TIM_EnableCounter(TIM16);
+    }
+    e->output_on = true;
+    return true;
+}
+
+void ms_engine_stop(MsEngine* e) {
+    if(!e->output_on) return;
+    TIM_TypeDef* tim = (e->out == MsOutputShield) ? TIM1 : TIM16;
+    LL_TIM_DisableIT_UPDATE(tim);
+    furi_hal_interrupt_set_isr(FuriHalInterruptIdTim1UpTim16, NULL, NULL);
+    if(e->out == MsOutputShield) {
+        furi_hal_pwm_stop(FuriHalPwmOutputIdTim1PA7);
+        furi_hal_power_insomnia_exit();
+    } else {
+        furi_hal_speaker_stop();
+        furi_hal_speaker_release();
+    }
+    e->thread_run = false;
+    furi_thread_join(e->thread);
+    e->output_on = false;
+    /* Testhilfe: Pufferunterlaeufe seit dem Start (0 = Klangerzeugung immer rechtzeitig), im CLI per "log" sichtbar */
+    FURI_LOG_I(TAG, "Output stopped (%s), underruns: %lu",
+        (e->out == MsOutputShield) ? "Shield PA7" : "internal speaker", (unsigned long)e->underruns);
+}
+
+void ms_engine_send(MsEngine* e, MsEventType type, uint8_t a, uint8_t b) {
+    MsEvent ev = {.type = type, .a = a, .b = b};
+    furi_message_queue_put(e->queue, &ev, 0);
+}
+
+/* Hoerbare Sequencer-Position: Render-Position minus Pufferfuellstand (Latenz).
+ * Liefert Schritt und Position im Schritt (Samples). */
+static bool audible_pos(MsEngine* e, int32_t* step, int32_t* pos, int32_t* len) {
+    if(!e->playing || e->step < 0) return false;
+    const int32_t l = (int32_t)e->step_len;
+    if(l <= 0) return false;
+    const int32_t lag = (int32_t)(e->rb_w - e->rb_r);
+    const int32_t total = l * MS_STEPS;
+    int32_t abs_pos = (int32_t)e->step * l + (l - (int32_t)e->countdown) - lag;
+    abs_pos %= total;
+    if(abs_pos < 0) abs_pos += total;
+    *step = abs_pos / l;
+    *pos = abs_pos % l;
+    *len = l;
+    return true;
+}
+
+int8_t ms_engine_current_step(MsEngine* e) {
+    int32_t st, pos, len;
+    return audible_pos(e, &st, &pos, &len) ? (int8_t)st : -1;
+}
+
+bool ms_engine_is_playing(MsEngine* e) {
+    return e->playing;
+}
+
+uint32_t ms_engine_underruns(MsEngine* e) {
+    return e->underruns;
+}
+
+/* Fuer die Aufnahme: Schritt, auf den ein Anschlag jetzt gerundet wird (aktueller oder naechster). */
+int8_t ms_engine_record_step(MsEngine* e) {
+    int32_t st, pos, len;
+    if(!audible_pos(e, &st, &pos, &len)) return -1;
+    return (pos < len / 2) ? (int8_t)st : (int8_t)((st + 1) % MS_STEPS);
+}
+
+/* ------------------------------------------------------------------ Samples (WAV von der SD-Karte) */
+typedef struct {
+    File* f;
+    uint16_t ch, bits;
+    uint32_t rate, frames, data_off;
+    uint8_t buf[512];
+    uint32_t buf_n, buf_i;
+} WavReader;
+
+static bool wav_read_exact(File* f, void* dst, uint32_t n) {
+    return storage_file_read(f, dst, n) == n;
+}
+
+static uint32_t le32(const uint8_t* b) {
+    return (uint32_t)b[0] | ((uint32_t)b[1] << 8) | ((uint32_t)b[2] << 16) | ((uint32_t)b[3] << 24);
+}
+
+static uint16_t le16(const uint8_t* b) {
+    return (uint16_t)(b[0] | (b[1] << 8));
+}
+
+/* RIFF-Kopf lesen; danach steht die Datei am Anfang der Audiodaten */
+static const char* wav_open(WavReader* w) {
+    uint8_t h[16];
+    if(!wav_read_exact(w->f, h, 12) || memcmp(h, "RIFF", 4) || memcmp(h + 8, "WAVE", 4)) return "Not a WAV file";
+    bool fmt_ok = false;
+    for(int guard = 0; guard < 32; guard++) {
+        if(!wav_read_exact(w->f, h, 8)) break;
+        const uint32_t size = le32(h + 4);
+        const uint64_t next = storage_file_tell(w->f) + size + (size & 1u);
+        if(!memcmp(h, "fmt ", 4)) {
+            if(size < 16 || !wav_read_exact(w->f, h, 16)) return "Bad WAV header";
+            const uint16_t fmt = le16(h);
+            w->ch = le16(h + 2);
+            w->rate = le32(h + 4);
+            w->bits = le16(h + 14);
+            if(fmt != 1 && fmt != 0xFFFE) return "WAV must be PCM";
+            if((w->bits != 8 && w->bits != 16) || w->ch < 1 || w->ch > 2) return "Only 8/16 bit mono/stereo";
+            if(w->rate < 4000 || w->rate > 96000) return "Unusual sample rate";
+            fmt_ok = true;
+        } else if(!memcmp(h, "data", 4)) {
+            if(!fmt_ok) return "Bad WAV header";
+            w->data_off = (uint32_t)storage_file_tell(w->f);
+            w->frames = size / (w->ch * (w->bits / 8u));
+            return w->frames > 1 ? NULL : "WAV is empty";
+        }
+        if(!storage_file_seek(w->f, (uint32_t)next, true)) break;
+    }
+    return "No audio data";
+}
+
+static bool wav_rewind(WavReader* w) {
+    w->buf_n = 0;
+    w->buf_i = 0;
+    return storage_file_seek(w->f, w->data_off, true);
+}
+
+/* naechster Frame als -1..1 (Stereo gemittelt) */
+static bool wav_frame(WavReader* w, float* out) {
+    const uint32_t bytes = w->ch * (w->bits / 8u);
+    if(w->buf_i + bytes > w->buf_n) {
+        const uint32_t keep = w->buf_n - w->buf_i;
+        memmove(w->buf, w->buf + w->buf_i, keep);
+        const uint32_t want = (sizeof(w->buf) - keep) / bytes * bytes;
+        const uint16_t got = storage_file_read(w->f, w->buf + keep, (uint16_t)want);
+        w->buf_n = keep + got;
+        w->buf_i = 0;
+        if(w->buf_n < bytes) return false;
+    }
+    const uint8_t* b = w->buf + w->buf_i;
+    w->buf_i += bytes;
+    float s = 0.0f;
+    for(uint16_t c = 0; c < w->ch; c++) {
+        if(w->bits == 8)
+            s += ((float)b[c] - 128.0f) * (1.0f / 128.0f);
+        else
+            s += (float)(int16_t)le16(b + 2u * c) * (1.0f / 32768.0f);
+    }
+    *out = s / (float)w->ch;
+    return true;
+}
+
+const char* ms_engine_load_sample(MsEngine* e, uint8_t track, const char* path) {
+    if(track >= MS_TRACKS - 1) return "Bad track";
+    MsParams* p = e->p;
+    /* altes Sample abmelden: erst Laenge 0, dann laufende Drum-Stimmen beenden, dann freigeben */
+    int8_t* old = (int8_t*)p->smp[track];
+    if(old) {
+        p->smp_len[track] = 0;
+        ms_engine_send(e, MsEvDrumsOff, 0, 0);
+        furi_delay_ms(40); /* Render-Thread arbeitet alle 4 ms seine Ereignisse ab */
+        p->smp[track] = NULL;
+        free(old);
+    }
+    if(!path) return NULL;
+
+    uint32_t used = 0;
+    for(uint8_t t = 0; t < MS_TRACKS - 1; t++) used += p->smp_len[t];
+
+    Storage* st = furi_record_open(RECORD_STORAGE);
+    WavReader* w = malloc(sizeof(WavReader));
+    memset(w, 0, sizeof(WavReader));
+    w->f = storage_file_alloc(st);
+    const char* err = NULL;
+    int8_t* data = NULL;
+    uint32_t out_len = 0;
+    if(!storage_file_open(w->f, path, FSAM_READ, FSOM_OPEN_EXISTING)) {
+        err = "Cannot open file";
+    } else {
+        err = wav_open(w);
+    }
+    if(!err) {
+        const float step = (float)w->rate / SR; /* Quell-Frames je Ziel-Sample */
+        out_len = (uint32_t)((float)(w->frames - 1u) / step) + 1u;
+        if(out_len > MS_SMP_MAX_LEN) out_len = MS_SMP_MAX_LEN;
+        const uint32_t src_need = MIN(w->frames, (uint32_t)((float)out_len * step) + 2u);
+        if(used + out_len + 1u > MS_SMP_BUDGET) {
+            err = "Sample memory full";
+        } else {
+            data = malloc(out_len + 1u); /* +1: Schutz-Sample fuer die Interpolation */
+            if(!data) err = "Not enough memory";
+        }
+        /* Durchgang 1: Spitzenwert (Normalisieren auf volle 8 Bit) */
+        float peak = 0.0f;
+        if(!err && wav_rewind(w)) {
+            float x;
+            for(uint32_t i = 0; i < src_need && wav_frame(w, &x); i++) {
+                const float a = x < 0.0f ? -x : x;
+                if(a > peak) peak = a;
+            }
+        }
+        if(!err && peak < 0.001f) err = "WAV is silent";
+        /* Durchgang 2: auf 15.625 Hz umrechnen (linear interpoliert) */
+        if(!err && wav_rewind(w)) {
+            const float gain = 127.0f / peak;
+            float prev = 0.0f, cur = 0.0f, t = 0.0f;
+            uint32_t k = 0;
+            for(uint32_t i = 0; i < src_need && k < out_len; i++) {
+                if(!wav_frame(w, &cur)) break;
+                if(i == 0) {
+                    prev = cur;
+                    data[k++] = (int8_t)(cur * gain);
+                    t = step;
+                    continue;
+                }
+                while(t <= (float)i && k < out_len) {
+                    const float fr = t - (float)(i - 1u);
+                    float v = (prev + (cur - prev) * fr) * gain;
+                    if(v > 127.0f) v = 127.0f;
+                    if(v < -127.0f) v = -127.0f;
+                    data[k++] = (int8_t)v;
+                    t += step;
+                }
+                prev = cur;
+            }
+            out_len = k;
+            if(out_len < 2) err = "WAV too short";
+        }
+    }
+    storage_file_close(w->f);
+    storage_file_free(w->f);
+    free(w);
+    furi_record_close(RECORD_STORAGE);
+    if(err) {
+        free(data);
+        return err;
+    }
+    data[out_len] = 0;
+    p->smp[track] = data;
+    __DMB();
+    p->smp_len[track] = out_len;
+    FURI_LOG_I(TAG, "Sample track %u: %s, %lu samples", track, path, (unsigned long)out_len);
+    return NULL;
+}

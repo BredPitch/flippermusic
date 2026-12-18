@@ -1,0 +1,252 @@
+# Music Studio Shield – Entwicklungs- und Chatverlauf (Übergabe an Claude Code)
+
+Stand: 25.11.2026. Diese Datei fasst die Arbeit aus dem bisherigen Claude-Chat zusammen (Projekt „Flipper Zero Musik“, Stand bis 25.11.2026).
+Die Projektbeschreibung mit Eckdaten, GPIO-Tabelle und Arbeitsweise steht in `CLAUDE.md`. Diese Datei ergänzt sie um drei Dinge: den Verlauf, die getroffenen Entscheidungen und die offenen Punkte.
+
+---
+
+## 1. Ziel und feste Regeln
+
+- **Produkt:** Erweiterungsplatine („Shield“) für den Flipper Zero mit Drum-Machine und Synthesizer, dazu eine Flipper-App in C.
+  - Verkauft wird das Shield als **Einsteiger-Lötbausatz**.
+  - Nur THT-Bauteile, Pads ≥ 1,8 mm, Pad-Abstand ≥ 0,5 mm.
+- **Regel des Nutzers (wörtlich):** „Bitte denke dir nichts aus und halte einfach Hardware Entwicklungsrichtlinien ein damit wir das pcb fertigen können.“
+  - Maße und Pinbelegungen nur aus Herstellerunterlagen (Datenblatt, Zeichnung, offizielle Firmware, KiCad-Bibliothek).
+  - Alles, was nicht belegt ist, wird als **„nicht verifiziert“** gekennzeichnet.
+  - Eigene Rechnungen werden mit **[R]** gekennzeichnet.
+- **Board-Eckdaten** (70 × 56 mm, Stecker J1A/J1B, J3 EXT) werden nicht ohne Rückfrage geändert. Der Nutzer wollte ausdrücklich die ursprüngliche Größe behalten.
+- **Bestellen und bezahlen macht der Nutzer selbst.** Nichts in Warenkörbe legen, keine Konten anlegen.
+- **Nutzungslimit:** Wird eine Aufgabe durch ein Limit unterbrochen, soll sie danach automatisch weiterlaufen.
+
+---
+
+## 2. Verlauf in Stationen
+
+### 2.1 Anfang: Rev 1.x und App 1 (bis ca. 03.11.2026)
+- **Erste App:** Dateien `music_studio.h`, `drum_machine.c`, `synthesizer.c`, `gpio_handler.c`, `main.c`, `application.fam`. Sie liegt archiviert in `firmware/flipper_music_app/`.
+- **Erste Platine:** HTML/SVG-Ansicht (`hardware/flipper_music_pcb.html`, heute die Rev-2.5-Ansicht), KiCad-Dateien in `hardware/music_shield_kicad/` und die Lötanleitung `Loetanleitung.md` (Rev 1.2, 56 × 35 mm, PAM8403 SMD).
+- **Stecker:** Nach mehreren Korrekturrunden steht die Steckerlösung fest: zwei gewinkelte einreihige Stiftleisten mit 17,78 mm Lücke zwischen Pin 8 und Pin 9, an der Platinenkante, sodass das Shield flach auf dem Flipper liegt.
+
+### 2.2 Prüfung von Firmware und Klang (04.11.2026)
+Bericht: `hardware/sound_emulation/BERICHT_firmware_und_klang.md`
+- **App 1 ließ sich nicht kompilieren.** Es fehlten Typen über Dateigrenzen, und mehrere ADC- und View-Aufrufe gab es in der aktuellen Firmware nicht.
+- **Kein Ton am Shield:** Alle Klänge gingen an den internen Summer. PC0 hat keine Hardware-PWM, PB3 hat keinen ADC-Kanal.
+- **Klang:** `furi_hal_speaker` kann nur ein Rechteck erzeugen. Das reicht für Drums und Synth nicht, deshalb braucht die App eine eigene Klangerzeugung.
+
+### 2.3 Bauteilrecherche THT (04.11.2026)
+Bericht: `hardware/bauteile/BAUTEILE_RECHERCHE.md`, BOM-Vorschlag: `bom_tht_vorschlag.csv`
+- **Audio:** Hardware-PWM gibt es per HAL nur auf **PA7 (TIM1)** und PA4 (LPTIM2). Audio liegt deshalb auf PA7.
+- **Gewählte Bauteile:**
+  - Verstärker: **LM386N-1** (DIP-8, Sockel)
+  - Potis: **Alps RK09L1140A2U**
+  - Taster: **Omron B3F-4050** (12 × 12 mm)
+  - Drehknöpfe: Tayda A-5371
+  - Lautsprecheranschluss: Schraubklemme Phoenix 1715721
+
+### 2.4 Rev 2.2 und ihr unabhängiges Review
+Review: `hardware/pcb_review/PCB_REVIEW.md` (Platine 70 × 50 mm)
+- **Ergebnis:** Fertigbar, aber nicht freigabefähig.
+- **Kritische Fehler:**
+  - Taster-Footprints elektrisch um 90° verdreht, dadurch alle Taster dauerhaft auf GND.
+  - PB3 ohne ADC-Kanal.
+  - PC0 ohne PWM.
+  - PAM8403 wird übersteuert.
+- **Für Anfänger ungeeignet:** Es fehlt der Bestückungsdruck, die GND-Fläche liegt zu nah an Pads, und es gibt Vias in SMD-Pads.
+
+### 2.5 Rev 2.3 und App 2.0 (05.11.2026)
+Review: `hardware/review_rev23_final/REVIEW.md`
+- **Rev 2.3:**
+  - Vollständig THT.
+  - Audiokette: PA7 → Tiefpass → LM386.
+  - Neue Pinbelegung (siehe GPIO-Tabelle in `CLAUDE.md`).
+  - R9 1 kΩ begrenzt die Poti-Spannung, weil der ADC des Flipper nur bis 2,5 V misst.
+- **App 2.0** (`firmware/flipper_music_app_v2/`) mit eigener Klangerzeugung:
+  - Ausgabe als 8-Bit-PWM auf TIM1 mit 250 kHz Träger.
+  - Abtastrate 15.625 Hz über RCR = 15.
+  - Synth mit 4 Stimmen und PolyBLEP, Drums, resonantes Filter (SVF).
+  - Eigene Mathe-Funktionen in `ms_math.h`, weil `sinf`, `expf` usw. für Apps nicht freigegeben sind.
+- **Review-Ergebnis Platine:** Die Netzliste stimmt.
+- **Review-Ergebnis App, Kritisch:**
+  - K1: Die Aufnahme liegt durch 61–65 ms Pufferlatenz einen Schritt zu spät.
+  - K2: Das Prüfskript meldete fälschlich „fehlerfrei“.
+- **Review-Ergebnis App, Mittel:**
+  - Use-after-free beim Beenden.
+  - Live-Einspielen reagierte auf `InputTypeShort` statt auf `Press`.
+  - `powf` wird je Sample aufgerufen.
+  - Der GND-Zone fehlte die gespeicherte Füllung.
+  - Am B3F-4050 fehlten die Löcher für die Positionierzapfen.
+- **Review-Ergebnis App, Gering:** G1–G9, siehe REVIEW.md.
+
+### 2.6 Varianten CHAOS und THEREMIN (05.11.2026)
+Berichte:
+- `hardware/chaos_variante/MACHBARKEIT_CHAOS.md`
+- `hardware/chaos_variante/BESTUECKUNG_UND_TOUCH.md`
+- `hardware/theremin_variante/MACHBARKEIT_THEREMIN.md`
+
+Layout-Vorschläge: `hardware/music_shield_chaos/`, `hardware/music_shield_theremin/`
+
+- **CHAOS mit Touch:** Der Flipper-eigene TSC ist für Touch unbrauchbar. Brauchbar wäre ein AT42QT1070, aber nur als SMD, also ab Werk bestückt.
+- **THEREMIN:** zwei Oszillatoren mit Frequenzmessung.
+- **Entscheidung des Nutzers:**
+  - Die Platinengröße bleibt.
+  - Das Hauptshield bekommt nur einen **CHAOS-Taster**. Der Chaos-Modus nutzt ausschließlich Quellen im Flipper: IR-Empfang, Sub-GHz-Empfang auf 433,92 MHz (**niemals senden**), Vibration, LED und Zufall.
+  - Es gibt **keine Touch-Fläche**.
+  - Das Theremin wird eine **separate Aufsteckplatine**.
+
+### 2.7 Rev 2.4, App 2.1 und Rev 2.5 (05.11.2026)
+- **Rev 2.4** (`hardware/music_shield_v2_4/`): 70 × 56 mm, dazu CHAOS-Taster SW4 an PB7 über R10 1 kΩ.
+- **App 2.1** (`firmware/flipper_music_app_v2_1/`):
+  - Neue Seite CHAOS (`chaos.c`).
+  - Alle Review-Befunde eingearbeitet, darunter Ringpuffer 256 Samples mit herausgerechneter Latenz, Freigabe-Reihenfolge, Press statt Short und CCR-Preload.
+  - Gegen die echten Firmware-Header kompiliert, offizielle Firmware Commit `9981d9d4` vom 30.10.2026.
+  - Alle 191 externen Symbole sind laut `api_symbols.csv` für Apps freigegeben.
+  - Chaos-Klangpfad auf dem PC simuliert, Ergebnis in `test_chaos_demo_15625Hz.wav`.
+- **Rev 2.5** (`hardware/music_shield_v2_5/`): wie Rev 2.4, dazu **J3 EXT** (1 × 6 gewinkelt, oben mittig) für das Theremin.
+  - Belegung: 1 = 3V3, 2 = GND, 3 = PA14 (FRQ), 4 = PA13 (SEL), 5 = PB6 (Reserve), 6 = GND.
+- **Theremin-Add-on Rev 1.0** (`hardware/theremin_addon/`, Beschreibung in `THEREMIN_ADDON.md`):
+  - 70 × 38 mm, 74HC132 + 74HC4040.
+  - Zwei Antennen im Zeitmultiplex über SEL.
+  - Steckverbinder J1: Buchse Würth 613006143121.
+  - Die Platinen liegen Kante an Kante in einer Ebene.
+- **Web** (`hardware/web/`):
+  - `klanglabor.html`: Der echte Quelltext von App 2.1 als WebAssembly im Browser, mit Flipper-Tasten, Potis, Tastern und simulierten IR-/Funksignalen. Quellen und Build in `firmware/flipper_music_app_v2_1/emulator/`.
+  - `bedienteile.html`: Übersicht der Bedienteile.
+
+### 2.8 Leiterplatten-Anbieter (05./06.11.2026, ergänzt 12. und 22.11.)
+Bericht: `hardware/fertigung/LEITERPLATTEN_ANBIETER.md`
+- **Verglichen:** AISLER, LeitOn, Beta LAYOUT, WEdirekt, Multi-CB, Eurocircuits, JLCPCB, PCBWay und weitere.
+- **Zoll seit 01.07.2026:** 3 € Pauschalzoll je Position, dazu bei JLCPCB 2 € Handling Fee.
+- **Wunsch des Nutzers:** Fertigung möglichst in Deutschland, kleinste Menge.
+
+### 2.9 Footprint-Prüfung und Fertigungsdaten (12.11.2026)
+- **Footprint-Prüfung** gegen die offizielle KiCad-Bibliothek und die Herstellerzeichnungen (`footprint_check.py`). Korrigiert in Rev 2.5:
+  - **Poti RK09L** nach der Alps-Zeichnung: Lage der Anschlüsse, Laschenschlitze mit 11,3 mm Abstand, 7,5 mm hinter der Pinreihe. Die KiCad-Bibliothek weicht hier von Alps ab, Alps gilt.
+  - **B3F-4050:** 2 NPTH mit Ø 1,8 mm für die Positionierzapfen, nach Omron „PCB Mounting“.
+  - **LED-Bohrung:** von 0,8 auf 0,9 mm.
+  - **CHAOS-Taster:** Omron B3F-1052 (1,47 N, 300.000 Schaltspiele) mit Kappe B32-1030 gelb.
+- **Danach** neu platziert (Poti-Reihe bei y = 17) und neu geroutet: 173 Segmente, 18 Vias, alle 25 Netze verbunden, keine Verstöße.
+- **KiCad ist in der Arbeitsumgebung nicht installiert.** Deshalb entstanden eigene Skripte:
+  - `gerber_export.py`: Gerber X2 und Excellon, inklusive GND-Fläche auf B.Cu mit Thermals; Inseln werden entfernt, Vias abgedeckt.
+  - `gerber_check.py`: Unabhängige Gegenprüfung. Liest Gerber- und Bohrdateien ein, rastert mit 40 px/mm und vergleicht mit der Netzliste. Geprüft werden Kurzschlüsse, Unterbrechungen, Abstände, Restring, Lötstopp und Druck.
+- **Ergebnis:** Beide Platinen bestehen alle Prüfungen (Details in `hardware/fertigung/BESTELLUNG.md`, Abschnitt 5). Zuletzt erneut geprüft am 22.11.2026.
+- **Kopie auf den PC:** Alle Projektdateien wurden nach `Documents\music_shield` kopiert, C-Dateien nach `firmware`, der Rest nach `hardware`. `CLAUDE.md` wurde angelegt.
+
+### 2.10 Preise und Bestellpaket (12. und 22.11.2026)
+- **Online-Kalkulatoren**, manuelle Eingabe, 5 Stück, bleifreies HASL:
+  - **JLCPCB:** Shield und Theremin je **$5.20**, Versand nach DE ab **$6.58**.
+  - **PCBWay:** Shield **$5.00**. Theremin-Preis und Versand nach DE fehlen noch.
+- **AISLER** laut Preisformel, je 3 Stück: Shield 19,88 € netto, Theremin 17,35 € netto, Versand kostenlos.
+- **Hochladen ging nicht:** Das eingebaute Browserfenster kann keine Dateien hochladen.
+- **`hardware/fertigung/BESTELLUNG.md`** enthält: hochzuladende Dateien, Bestelloptionen, Preise, Prüfungen vor dem Bezahlen, Prüfergebnis, Korrekturen und offene Punkte.
+- **Empfehlung für den ersten Prototyp:** AISLER.
+
+---
+
+## 3. Aktueller Stand (was gilt)
+
+| Teil | Aktuell | Ordner |
+|---|---|---|
+| Platine | **Rev 2.5**, 70 × 56 mm | `hardware/music_shield_v2_5/` |
+| Zubehör | **Theremin-Add-on Rev 1.0**, 70 × 38 mm | `hardware/theremin_addon/` |
+| Fertigungsdaten | `music_shield_rev2_5_gerber.zip`, `theremin_addon_rev1_0_gerber.zip` | `hardware/fertigung/` |
+| App | **Music Studio 2.1** (DRUMS, SYNTH, SOUND, CHAOS) | `firmware/flipper_music_app_v2_1/` |
+| Emulator | Klanglabor (App 2.1 als WebAssembly) | `hardware/web/klanglabor.html` |
+| Archiv | Rev 1.x, 2.2, 2.3, 2.4, CHAOS-/THEREMIN-Vorschläge, App 1 und 2.0 | übrige Ordner |
+
+---
+
+## 4. Werkzeuge und Befehle
+
+Benötigte Python-Pakete: `numpy`, `scipy`, `opencv-python`, `matplotlib` (für die Gerber-Schrift).
+
+```bash
+# Platine prüfen und KiCad-, HTML-, BOM- und Prüfbericht-Dateien neu schreiben (im Platinenordner)
+python3 build.py
+# nach Änderungen an der Platzierung neu routen (ca. 3 min), dann übernehmen
+python3 route_layout.py
+python3 build.py --save <router-ergebnis.json>
+
+# Gerber erzeugen und unabhängig prüfen (in hardware/fertigung)
+python3 gerber_export.py ../music_shield_v2_5 gerber_shield_rev2_5 music_shield_v2_5
+python3 gerber_check.py  ../music_shield_v2_5 gerber_shield_rev2_5 music_shield_v2_5
+python3 gerber_export.py ../theremin_addon gerber_theremin_addon theremin_addon
+python3 gerber_check.py  ../theremin_addon gerber_theremin_addon theremin_addon
+# danach die 8 Gerber-/Bohrdateien je Platine neu zippen (ohne die PNG-Ansicht)
+
+# Footprints gegen die KiCad-Bibliothek prüfen (braucht einen Klon von github.com/KiCad/kicad-footprints)
+python3 footprint_check.py <kicad-footprints-Ordner> ../music_shield_v2_5 ../theremin_addon
+
+# mehrere Routing-Versuche, bestes fehlerfreies Ergebnis behalten, dann übernehmen
+python3 hardware/werkzeuge/route_multi.py hardware/music_shield_v2_5 route_best.json
+python3 hardware/music_shield_v2_5/build.py --save route_best.json
+
+# Audio-Engine von App 2.1 auf dem PC testen (schreibt chaos_demo.wav, erwartet „underruns 0“)
+cd firmware/pruefungen/hosttest_v2_1 && gcc -O2 -I. run.c -lm -o run && ./run
+
+# Firmware
+cd firmware/flipper_music_app_v2_1 && ufbt && ufbt launch
+```
+
+Nicht im Projektordner liegen, weil sie sich jederzeit neu klonen lassen:
+- die offizielle Flipper-Firmware (github.com/flipperdevices/flipperzero-firmware, geprüft gegen Commit `9981d9d4` vom 30.10.2026);
+- die KiCad-Footprint-Bibliothek (github.com/KiCad/kicad-footprints).
+
+- **Router:** Gitter-A*. Ovale und runde Pads behandelt er als Rechteck. `gerber_export.py` ergänzt deshalb Verbindungsstücke zur Padmitte.
+- **Vorsicht bei der `.kicad_pcb`:** Sie wurde ohne KiCad erzeugt und nie in KiCad geöffnet. Für die Bestellung gelten die Gerber-ZIPs.
+
+---
+
+## 5. Offene Punkte (nach Priorität)
+
+> **Achtung (25.11.2026, 21:52–21:55 Uhr):** Auf dem PC wurde `hardware/music_shield_v2_5` neu gebaut und neu geroutet (jetzt 174 Segmente statt 173, Prüfbericht ohne Verstöße), vermutlich in einer Claude-Code-Sitzung. Die Gerber-ZIPs in `hardware/fertigung` stammen vom 12.11. und passen damit **nicht mehr** sicher zur aktuellen Platine. Vor der Bestellung neu exportieren und prüfen (Befehle in Abschnitt 4), danach neu zippen.
+
+1. **Prototypen bestellen** (Nutzer). Anleitung: `hardware/fertigung/BESTELLUNG.md`. Vor dem Bezahlen die Gerber-Vorschau des Anbieters mit den `*-ansicht_gerber.png` vergleichen.
+2. **Zweite Prüfung mit KiCad**, falls installiert:
+   - Gerber-ZIPs im Gerber-Viewer öffnen.
+   - Optional `kicad-cli` (DRC) auf die `.kicad_pcb` anwenden, vorher Zonen füllen.
+   - Skills dafür liegen unter `.claude/skills/` (kicad, kicad-cli).
+3. **App 2.1 auf echtem Flipper testen.** Das ist noch nie passiert, es gab weder ARM-Compiler noch Gerät. Zu prüfen:
+   - `ufbt build`
+   - Pufferunterläufe (`ms_engine_underruns()`)
+   - CPU-Last, besonders bei starkem Funkrauschen
+   - IR-Empfänger ohne IR-Bibliothek
+   - USART-Belegung durch den CHAOS-Taster an PB7
+4. **App-Unterstützung für das Theremin** (Seite THEREMIN) fehlt noch. Konzept in `THEREMIN_ADDON.md` Abschnitt 4:
+   - SEL auf PA13 alle 10 ms umschalten.
+   - FRQ auf PA14 per EXTI und `DWT->CYCCNT` messen.
+   - Kalibrierung.
+   - App-README noch auf Rev 2.5 / J3 nachziehen.
+5. **Theremin-Prototyp messen** (`THEREMIN_ADDON.md` Abschnitt 7):
+   - f0 der Oszillatoren und Wahl des Teilers
+   - Kennlinie über den Abstand
+   - EXTI-Jitter
+   - Einkopplung der Audio-PWM
+   - **Pinbelegung CD74HC4040E im TI-Datenblatt bestätigen**
+   - Buchse J1 prüfen
+6. **Bauteilmuster nachmessen** (Poti, Taster, Stecker), bevor eine Kleinserie bestellt wird.
+7. **Lötanleitung neu schreiben.** `hardware/music_shield_kicad/Loetanleitung.md` gilt noch für Rev 1.2 (PAM8403, 56 × 35 mm), nicht für Rev 2.5. Grundlage: `music_shield_v2_5/bom.csv`.
+8. **Kleinigkeiten am Layout:** Die J3-Beschriftung liegt teilweise unter den Poti-Gehäusen.
+9. **Anbieter klären:**
+   - AISLER: genauer Preis per Upload; ist das HASL bleifrei; kostet jedes Design eine eigene Job Fee.
+   - PCBWay: Theremin-Preis und Versand nach DE.
+10. **Noch offene Review-Punkte**, falls nicht schon erledigt (G-Punkte aus `review_rev23_final/REVIEW.md` am Gerät prüfen):
+    - G6: Spiegelfrequenzen, eventuell ein zweiter RC-Pol.
+    - G7: Masseführung im Audioteil.
+
+---
+
+## 6. Wichtige Dokumente
+
+| Datei | Inhalt |
+|---|---|
+| `CLAUDE.md` | Projektregeln, Eckdaten, GPIO-Tabelle, Audio, Bauteile, Arbeitsweise |
+| `hardware/fertigung/BESTELLUNG.md` | Bestellpaket mit Dateien, Optionen, Preisen und Prüfergebnis |
+| `hardware/fertigung/LEITERPLATTEN_ANBIETER.md` | Anbietervergleich mit Quellen |
+| `hardware/music_shield_v2_5/pruefbericht.txt` | Platzierungs- und Routing-Prüfung Rev 2.5 |
+| `hardware/theremin_addon/THEREMIN_ADDON.md` | Theremin: Steckverbindung, Schaltung, Messkonzept, Risiken |
+| `hardware/review_rev23_final/REVIEW.md` | Review Rev 2.3 und App 2.0 (Befunde K/M/G) |
+| `hardware/pcb_review/PCB_REVIEW.md` | Review Rev 2.2 |
+| `hardware/bauteile/BAUTEILE_RECHERCHE.md` | Bauteilauswahl mit Quellen |
+| `hardware/sound_emulation/BERICHT_firmware_und_klang.md` | Analyse App 1, Pinfehler, Emulationsoptionen |
+| `hardware/chaos_variante/*.md`, `hardware/theremin_variante/*.md` | Machbarkeitsberichte der Varianten |
+| `firmware/flipper_music_app_v2_1/README.md` | Bedienung und Technik von App 2.1 |

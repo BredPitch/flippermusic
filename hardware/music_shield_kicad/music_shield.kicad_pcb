@@ -1,0 +1,458 @@
+(kicad_pcb
+  (version 20221018)
+  (generator pcbnew)
+
+  (general
+    (thickness 1.6)
+    (legacy_teardrops no)
+  )
+
+  (paper "A4")
+
+  (layers
+    (0 "F.Cu" signal)
+    (31 "B.Cu" signal)
+    (32 "B.Adhes" user "B.Adhesive")
+    (33 "F.Adhes" user "F.Adhesive")
+    (34 "B.Paste" user)
+    (35 "F.Paste" user)
+    (36 "B.SilkS" user "B.Silkscreen")
+    (37 "F.SilkS" user "F.Silkscreen")
+    (38 "B.Mask" user)
+    (39 "F.Mask" user)
+    (40 "Dwgs.User" user "User.Drawings")
+    (41 "Cmts.User" user "User.Comments")
+    (44 "Edge.Cuts" user)
+    (45 "Margin" user)
+    (46 "B.CrtYd" user "B.Courtyard")
+    (47 "F.CrtYd" user "F.Courtyard")
+    (48 "B.Fab" user "B.Fabrication")
+    (49 "F.Fab" user "F.Fabrication")
+  )
+
+  (setup
+    (pad_to_mask_clearance 0.05)
+    (allow_soldermask_bridges_in_footprints no)
+    (pcbplotparams
+      (layerselection 0x00010fc_ffffffff)
+      (plot_on_all_layers_selection 0x0000000_00000000)
+      (disableapertmacros no)
+      (usegerberextensions no)
+      (usegerberattributes yes)
+      (usegerberadvancedattributes yes)
+      (creategerberjobfile yes)
+      (dashed_line_dash_ratio 12.000000)
+      (dashed_line_gap_ratio 3.000000)
+      (svgprecision 4)
+      (plotframeref no)
+      (viasonmask no)
+      (mode 1)
+      (useauxorigin no)
+      (hpglpennumber 1)
+      (hpglpenspeed 20)
+      (hpglpendiameter 15.000000)
+      (dxfpolygonmode yes)
+      (dxfimperialunits yes)
+      (dxfusepcbnewfont yes)
+      (psnegative no)
+      (psa4output no)
+      (plotreference yes)
+      (plotvalue yes)
+      (plotfptext yes)
+      (plotinvisibletext no)
+      (sketchpadsonfab no)
+      (subtractmaskfromsilk no)
+      (outputformat 1)
+      (mirror no)
+      (drillshape 1)
+      (scaleselection 1)
+      (outputdirectory "gerber/")
+    )
+  )
+
+  (net 0 "")
+  (net 1 "GND")
+  (net 2 "+5V")
+  (net 3 "+3V3")
+  (net 4 "PA7_FILTER")
+  (net 5 "PA6_RESONANCE")
+  (net 6 "PA4_ATTACK")
+  (net 7 "PB3_RELEASE")
+  (net 8 "PC0_PWM_AUDIO")
+  (net 9 "PC1_SHIFT")
+  (net 10 "PB2_RECORD")
+  (net 11 "AUDIO_OUT_L")
+  (net 12 "AUDIO_OUT_R")
+
+  ; ─────────────────────────────────────────────────────────────
+  ; J1 – 1×18 90° Right-Angle Header, 2.54mm pitch
+  ; Footprint: Connector_PinHeader_2.54mm:PinHeader_1x18_P2.54mm_Horizontal
+  ; Position: untere Platinenkante, zentriert
+  ; Board: 56mm × 35mm → J1 bei y=35mm (= untere Kante)
+  ; Pin 1 bei x=5.57mm, Pitch 2.54mm → letzter Pin bei x=5.57+17×2.54=48.75mm
+  ; ─────────────────────────────────────────────────────────────
+  (footprint "Connector_PinHeader_2.54mm:PinHeader_1x18_P2.54mm_Horizontal"
+    (layer "F.Cu")
+    (tstamp "j1-footprint")
+    (at 5.57 35 0)
+    (descr "1x18 Right Angle 2.54mm connector for Flipper Zero GPIO")
+    (tags "connector 1x18 right-angle 2.54mm flipper-zero")
+    (property "Reference" "J1" (at 22.86 -4 0) (layer "F.SilkS") (effects (font (size 1 1))))
+    (property "Value" "1x18_90deg_2.54mm" (at 22.86 3 0) (layer "F.Fab") (effects (font (size 1 1))))
+
+    ; Silk: Pin-1 Markierung
+    (fp_line (start -1.5 -1.5) (end -1.5 1.5) (layer "F.SilkS") (stroke (width 0.12)))
+    (fp_line (start -1.5 -1.5) (end 0    -1.5) (layer "F.SilkS") (stroke (width 0.12)))
+    ; Courtyard
+    (fp_rect (start -2 -3.5) (end 46.2 3.5) (layer "F.CrtYd") (stroke (width 0.05)))
+    ; Fab outline
+    (fp_rect (start -1.27 -2.54) (end 44.96 2.54) (layer "F.Fab") (stroke (width 0.1)))
+
+    ; Pads – alle Netze gemäß Pinout
+    ; Pad-Format: (pad NR thru_hole rect/circle (at X Y) (size 1.7 1.7) (drill 1.0) (layers ...) (net N "NAME"))
+    ; Pin 1: 5V  – quadratisches Pad als Pol-1-Markierung
+    (pad "1"  thru_hole rect   (at  0     0) (size 1.7 1.7) (drill 1.0) (layers "*.Cu" "*.Mask") (net 2  "+5V"))
+    (pad "2"  thru_hole circle (at  2.54  0) (size 1.7 1.7) (drill 1.0) (layers "*.Cu" "*.Mask") (net 1  "GND"))
+    (pad "3"  thru_hole circle (at  5.08  0) (size 1.7 1.7) (drill 1.0) (layers "*.Cu" "*.Mask") (net 1  "GND"))
+    (pad "4"  thru_hole circle (at  7.62  0) (size 1.7 1.7) (drill 1.0) (layers "*.Cu" "*.Mask") (net 3  "+3V3"))
+    (pad "5"  thru_hole circle (at 10.16  0) (size 1.7 1.7) (drill 1.0) (layers "*.Cu" "*.Mask") (net 4  "PA7_FILTER"))
+    (pad "6"  thru_hole circle (at 12.70  0) (size 1.7 1.7) (drill 1.0) (layers "*.Cu" "*.Mask") (net 5  "PA6_RESONANCE"))
+    (pad "7"  thru_hole circle (at 15.24  0) (size 1.7 1.7) (drill 1.0) (layers "*.Cu" "*.Mask") (net 6  "PA4_ATTACK"))
+    (pad "8"  thru_hole circle (at 17.78  0) (size 1.7 1.7) (drill 1.0) (layers "*.Cu" "*.Mask") (net 1  "GND"))
+    (pad "9"  thru_hole circle (at 20.32  0) (size 1.7 1.7) (drill 1.0) (layers "*.Cu" "*.Mask") (net 3  "+3V3"))
+    (pad "10" thru_hole circle (at 22.86  0) (size 1.7 1.7) (drill 1.0) (layers "*.Cu" "*.Mask") (net 8  "PC0_PWM_AUDIO"))
+    (pad "11" thru_hole circle (at 25.40  0) (size 1.7 1.7) (drill 1.0) (layers "*.Cu" "*.Mask") (net 9  "PC1_SHIFT"))
+    (pad "12" thru_hole circle (at 27.94  0) (size 1.7 1.7) (drill 1.0) (layers "*.Cu" "*.Mask") (net 1  "GND"))
+    (pad "13" thru_hole circle (at 30.48  0) (size 1.7 1.7) (drill 1.0) (layers "*.Cu" "*.Mask") (net 0  ""))
+    (pad "14" thru_hole circle (at 33.02  0) (size 1.7 1.7) (drill 1.0) (layers "*.Cu" "*.Mask") (net 0  ""))
+    (pad "15" thru_hole circle (at 35.56  0) (size 1.7 1.7) (drill 1.0) (layers "*.Cu" "*.Mask") (net 10 "PB2_RECORD"))
+    (pad "16" thru_hole circle (at 38.10  0) (size 1.7 1.7) (drill 1.0) (layers "*.Cu" "*.Mask") (net 1  "GND"))
+    (pad "17" thru_hole circle (at 40.64  0) (size 1.7 1.7) (drill 1.0) (layers "*.Cu" "*.Mask") (net 7  "PB3_RELEASE"))
+    (pad "18" thru_hole circle (at 43.18  0) (size 1.7 1.7) (drill 1.0) (layers "*.Cu" "*.Mask") (net 1  "GND"))
+  )
+
+  ; ─────────────────────────────────────────────────────────────
+  ; U1 – PAM8403 (SOP-16, 3.9mm × 4.9mm)
+  ; Position: rechts oben
+  ; ─────────────────────────────────────────────────────────────
+  (footprint "Package_SO:SOIC-16_3.9x9.9mm_P1.27mm"
+    (layer "F.Cu")
+    (at 46 8 0)
+    (property "Reference" "U1" (at 0 -6 0) (layer "F.SilkS") (effects (font (size 1 1))))
+    (property "Value" "PAM8403" (at 0 6 0) (layer "F.Fab") (effects (font (size 1 1))))
+    (fp_line (start -2.95 -5.25) (end 2.95 -5.25) (layer "F.SilkS") (stroke (width 0.12)))
+    (fp_line (start -2.95  5.25) (end 2.95  5.25) (layer "F.SilkS") (stroke (width 0.12)))
+    (fp_line (start -2.95 -5.25) (end -2.95 5.25) (layer "F.SilkS") (stroke (width 0.12)))
+    (fp_line (start  2.95 -5.25) (end  2.95 5.25) (layer "F.SilkS") (stroke (width 0.12)))
+    ; Pin-1-Punkt
+    (fp_circle (center -2.3 -4.5) (end -2.1 -4.5) (layer "F.SilkS") (stroke (width 0.12)) (fill solid))
+    ; Pads links (Pins 1-8)
+    (pad "1"  smd rect   (at -3.4 -4.445) (size 1.55 0.6) (layers "F.Cu" "F.Paste" "F.Mask") (net 8  "PC0_PWM_AUDIO"))
+    (pad "2"  smd rect   (at -3.4 -3.175) (size 1.55 0.6) (layers "F.Cu" "F.Paste" "F.Mask") (net 1  "GND"))
+    (pad "3"  smd rect   (at -3.4 -1.905) (size 1.55 0.6) (layers "F.Cu" "F.Paste" "F.Mask") (net 1  "GND"))
+    (pad "4"  smd rect   (at -3.4 -0.635) (size 1.55 0.6) (layers "F.Cu" "F.Paste" "F.Mask") (net 2  "+5V"))
+    (pad "5"  smd rect   (at -3.4  0.635) (size 1.55 0.6) (layers "F.Cu" "F.Paste" "F.Mask") (net 3  "+3V3"))
+    (pad "6"  smd rect   (at -3.4  1.905) (size 1.55 0.6) (layers "F.Cu" "F.Paste" "F.Mask") (net 1  "GND"))
+    (pad "7"  smd rect   (at -3.4  3.175) (size 1.55 0.6) (layers "F.Cu" "F.Paste" "F.Mask") (net 0  ""))
+    (pad "8"  smd rect   (at -3.4  4.445) (size 1.55 0.6) (layers "F.Cu" "F.Paste" "F.Mask") (net 0  ""))
+    ; Pads rechts (Pins 9-16)
+    (pad "9"  smd rect   (at  3.4  4.445) (size 1.55 0.6) (layers "F.Cu" "F.Paste" "F.Mask") (net 11 "AUDIO_OUT_L"))
+    (pad "10" smd rect   (at  3.4  3.175) (size 1.55 0.6) (layers "F.Cu" "F.Paste" "F.Mask") (net 11 "AUDIO_OUT_L"))
+    (pad "11" smd rect   (at  3.4  1.905) (size 1.55 0.6) (layers "F.Cu" "F.Paste" "F.Mask") (net 12 "AUDIO_OUT_R"))
+    (pad "12" smd rect   (at  3.4  0.635) (size 1.55 0.6) (layers "F.Cu" "F.Paste" "F.Mask") (net 12 "AUDIO_OUT_R"))
+    (pad "13" smd rect   (at  3.4 -0.635) (size 1.55 0.6) (layers "F.Cu" "F.Paste" "F.Mask") (net 0  ""))
+    (pad "14" smd rect   (at  3.4 -1.905) (size 1.55 0.6) (layers "F.Cu" "F.Paste" "F.Mask") (net 1  "GND"))
+    (pad "15" smd rect   (at  3.4 -3.175) (size 1.55 0.6) (layers "F.Cu" "F.Paste" "F.Mask") (net 2  "+5V"))
+    (pad "16" smd rect   (at  3.4 -4.445) (size 1.55 0.6) (layers "F.Cu" "F.Paste" "F.Mask") (net 2  "+5V"))
+  )
+
+  ; ─────────────────────────────────────────────────────────────
+  ; RV1 – Potentiometer Filter (PA7), Alpha 9mm
+  ; ─────────────────────────────────────────────────────────────
+  (footprint "Potentiometer_THT:Potentiometer_Alpha_RD901F-40-00D_Single_Vertical"
+    (layer "F.Cu") (at 10 14 0)
+    (property "Reference" "RV1" (at 0 -7 0) (layer "F.SilkS") (effects (font (size 1 1))))
+    (property "Value" "10k_FILTER" (at 0 7 0) (layer "F.Fab") (effects (font (size 1 1))))
+    (pad "1" thru_hole circle (at -2.5 2.5) (size 2.2 2.2) (drill 1.3) (layers "*.Cu" "*.Mask") (net 3  "+3V3"))
+    (pad "2" thru_hole circle (at  0   2.5) (size 2.2 2.2) (drill 1.3) (layers "*.Cu" "*.Mask") (net 4  "PA7_FILTER"))
+    (pad "3" thru_hole circle (at  2.5 2.5) (size 2.2 2.2) (drill 1.3) (layers "*.Cu" "*.Mask") (net 1  "GND"))
+  )
+
+  ; ─────────────────────────────────────────────────────────────
+  ; RV2 – Potentiometer Resonance (PA6)
+  ; ─────────────────────────────────────────────────────────────
+  (footprint "Potentiometer_THT:Potentiometer_Alpha_RD901F-40-00D_Single_Vertical"
+    (layer "F.Cu") (at 20 14 0)
+    (property "Reference" "RV2" (at 0 -7 0) (layer "F.SilkS") (effects (font (size 1 1))))
+    (property "Value" "10k_RESONANCE" (at 0 7 0) (layer "F.Fab") (effects (font (size 1 1))))
+    (pad "1" thru_hole circle (at -2.5 2.5) (size 2.2 2.2) (drill 1.3) (layers "*.Cu" "*.Mask") (net 3  "+3V3"))
+    (pad "2" thru_hole circle (at  0   2.5) (size 2.2 2.2) (drill 1.3) (layers "*.Cu" "*.Mask") (net 5  "PA6_RESONANCE"))
+    (pad "3" thru_hole circle (at  2.5 2.5) (size 2.2 2.2) (drill 1.3) (layers "*.Cu" "*.Mask") (net 1  "GND"))
+  )
+
+  ; ─────────────────────────────────────────────────────────────
+  ; RV3 – Potentiometer Attack (PA4)
+  ; ─────────────────────────────────────────────────────────────
+  (footprint "Potentiometer_THT:Potentiometer_Alpha_RD901F-40-00D_Single_Vertical"
+    (layer "F.Cu") (at 30 14 0)
+    (property "Reference" "RV3" (at 0 -7 0) (layer "F.SilkS") (effects (font (size 1 1))))
+    (property "Value" "10k_ATTACK" (at 0 7 0) (layer "F.Fab") (effects (font (size 1 1))))
+    (pad "1" thru_hole circle (at -2.5 2.5) (size 2.2 2.2) (drill 1.3) (layers "*.Cu" "*.Mask") (net 3  "+3V3"))
+    (pad "2" thru_hole circle (at  0   2.5) (size 2.2 2.2) (drill 1.3) (layers "*.Cu" "*.Mask") (net 6  "PA4_ATTACK"))
+    (pad "3" thru_hole circle (at  2.5 2.5) (size 2.2 2.2) (drill 1.3) (layers "*.Cu" "*.Mask") (net 1  "GND"))
+  )
+
+  ; ─────────────────────────────────────────────────────────────
+  ; RV4 – Potentiometer Release (PB3)
+  ; ─────────────────────────────────────────────────────────────
+  (footprint "Potentiometer_THT:Potentiometer_Alpha_RD901F-40-00D_Single_Vertical"
+    (layer "F.Cu") (at 40 14 0)
+    (property "Reference" "RV4" (at 0 -7 0) (layer "F.SilkS") (effects (font (size 1 1))))
+    (property "Value" "10k_RELEASE" (at 0 7 0) (layer "F.Fab") (effects (font (size 1 1))))
+    (pad "1" thru_hole circle (at -2.5 2.5) (size 2.2 2.2) (drill 1.3) (layers "*.Cu" "*.Mask") (net 3  "+3V3"))
+    (pad "2" thru_hole circle (at  0   2.5) (size 2.2 2.2) (drill 1.3) (layers "*.Cu" "*.Mask") (net 7  "PB3_RELEASE"))
+    (pad "3" thru_hole circle (at  2.5 2.5) (size 2.2 2.2) (drill 1.3) (layers "*.Cu" "*.Mask") (net 1  "GND"))
+  )
+
+  ; ─────────────────────────────────────────────────────────────
+  ; SW2 – Taster Record (PB2), 6×6mm
+  ; ─────────────────────────────────────────────────────────────
+  (footprint "Button_Switch_THT:SW_PUSH_6mm"
+    (layer "F.Cu") (at 8 26 0)
+    (property "Reference" "SW2" (at 0 -5 0) (layer "F.SilkS") (effects (font (size 1 1))))
+    (property "Value" "RECORD_PB2" (at 0 5 0) (layer "F.Fab") (effects (font (size 1 1))))
+    (pad "1" thru_hole circle (at -2.5 -2.5) (size 1.8 1.8) (drill 1.0) (layers "*.Cu" "*.Mask") (net 10 "PB2_RECORD"))
+    (pad "2" thru_hole circle (at  2.5 -2.5) (size 1.8 1.8) (drill 1.0) (layers "*.Cu" "*.Mask") (net 10 "PB2_RECORD"))
+    (pad "3" thru_hole circle (at -2.5  2.5) (size 1.8 1.8) (drill 1.0) (layers "*.Cu" "*.Mask") (net 1  "GND"))
+    (pad "4" thru_hole circle (at  2.5  2.5) (size 1.8 1.8) (drill 1.0) (layers "*.Cu" "*.Mask") (net 1  "GND"))
+  )
+
+  ; ─────────────────────────────────────────────────────────────
+  ; SW3 – Taster Shift (PC1), 6×6mm
+  ; ─────────────────────────────────────────────────────────────
+  (footprint "Button_Switch_THT:SW_PUSH_6mm"
+    (layer "F.Cu") (at 18 26 0)
+    (property "Reference" "SW3" (at 0 -5 0) (layer "F.SilkS") (effects (font (size 1 1))))
+    (property "Value" "SHIFT_PC1" (at 0 5 0) (layer "F.Fab") (effects (font (size 1 1))))
+    (pad "1" thru_hole circle (at -2.5 -2.5) (size 1.8 1.8) (drill 1.0) (layers "*.Cu" "*.Mask") (net 9  "PC1_SHIFT"))
+    (pad "2" thru_hole circle (at  2.5 -2.5) (size 1.8 1.8) (drill 1.0) (layers "*.Cu" "*.Mask") (net 9  "PC1_SHIFT"))
+    (pad "3" thru_hole circle (at -2.5  2.5) (size 1.8 1.8) (drill 1.0) (layers "*.Cu" "*.Mask") (net 1  "GND"))
+    (pad "4" thru_hole circle (at  2.5  2.5) (size 1.8 1.8) (drill 1.0) (layers "*.Cu" "*.Mask") (net 1  "GND"))
+  )
+
+  ; ─────────────────────────────────────────────────────────────
+  ; J2 – 3.5mm Audio Jack (PJ-307)
+  ; ─────────────────────────────────────────────────────────────
+  (footprint "Connector_Audio:Jack_3.5mm_PJ307_Horizontal"
+    (layer "F.Cu") (at 48 24 0)
+    (property "Reference" "J2" (at 0 -8 0) (layer "F.SilkS") (effects (font (size 1 1))))
+    (property "Value" "3.5mm_AUDIO_OUT" (at 0 8 0) (layer "F.Fab") (effects (font (size 1 1))))
+    (pad "1" thru_hole circle (at -4   0) (size 2.0 2.0) (drill 1.2) (layers "*.Cu" "*.Mask") (net 11 "AUDIO_OUT_L"))
+    (pad "2" thru_hole circle (at -1.5 0) (size 2.0 2.0) (drill 1.2) (layers "*.Cu" "*.Mask") (net 12 "AUDIO_OUT_R"))
+    (pad "3" thru_hole circle (at  1.5 0) (size 2.0 2.0) (drill 1.2) (layers "*.Cu" "*.Mask") (net 1  "GND"))
+    (pad "4" thru_hole circle (at  4   0) (size 2.0 2.0) (drill 1.2) (layers "*.Cu" "*.Mask") (net 1  "GND"))
+  )
+
+  ; ─────────────────────────────────────────────────────────────
+  ; C1 – 100nF SMD 0805 (Bypass U1)
+  ; ─────────────────────────────────────────────────────────────
+  (footprint "Capacitor_SMD:C_0805_2012Metric"
+    (layer "F.Cu") (at 42 5 0)
+    (property "Reference" "C1" (at 0 -2 0) (layer "F.SilkS") (effects (font (size 0.8 0.8))))
+    (property "Value" "100nF" (at 0 2 0) (layer "F.Fab") (effects (font (size 0.8 0.8))))
+    (pad "1" smd rect   (at -1.15 0) (size 1.3 1.5) (layers "F.Cu" "F.Paste" "F.Mask") (net 2  "+5V"))
+    (pad "2" smd rect   (at  1.15 0) (size 1.3 1.5) (layers "F.Cu" "F.Paste" "F.Mask") (net 1  "GND"))
+  )
+
+  ; ─────────────────────────────────────────────────────────────
+  ; C2 – 10µF Elko THT (Siebkondensator)
+  ; ─────────────────────────────────────────────────────────────
+  (footprint "Capacitor_THT:CP_Radial_D5.0mm_P2.00mm"
+    (layer "F.Cu") (at 4 8 0)
+    (property "Reference" "C2" (at 0 -5 0) (layer "F.SilkS") (effects (font (size 1 1))))
+    (property "Value" "10uF_16V" (at 0 5 0) (layer "F.Fab") (effects (font (size 1 1))))
+    (pad "1" thru_hole circle (at -1 0) (size 2.0 2.0) (drill 1.0) (layers "*.Cu" "*.Mask") (net 2  "+5V"))
+    (pad "2" thru_hole circle (at  1 0) (size 2.0 2.0) (drill 1.0) (layers "*.Cu" "*.Mask") (net 1  "GND"))
+  )
+
+  ; ─────────────────────────────────────────────────────────────
+  ; C5 – 10µF Elko THT (Koppelkondensator Audio)
+  ; ─────────────────────────────────────────────────────────────
+  (footprint "Capacitor_THT:CP_Radial_D5.0mm_P2.00mm"
+    (layer "F.Cu") (at 54 8 0)
+    (property "Reference" "C5" (at 0 -5 0) (layer "F.SilkS") (effects (font (size 1 1))))
+    (property "Value" "10uF_16V_AUDIO" (at 0 5 0) (layer "F.Fab") (effects (font (size 1 1))))
+    (pad "1" thru_hole circle (at -1 0) (size 2.0 2.0) (drill 1.0) (layers "*.Cu" "*.Mask") (net 11 "AUDIO_OUT_L"))
+    (pad "2" thru_hole circle (at  1 0) (size 2.0 2.0) (drill 1.0) (layers "*.Cu" "*.Mask") (net 1  "GND"))
+  )
+
+  ; ─────────────────────────────────────────────────────────────
+  ; R1 – 10kΩ SMD 0805 (Pull-Up PB2)
+  ; ─────────────────────────────────────────────────────────────
+  (footprint "Resistor_SMD:R_0805_2012Metric"
+    (layer "F.Cu") (at 30 24 0)
+    (property "Reference" "R1" (at 0 -2 0) (layer "F.SilkS") (effects (font (size 0.8 0.8))))
+    (property "Value" "10k" (at 0 2 0) (layer "F.Fab") (effects (font (size 0.8 0.8))))
+    (pad "1" smd rect   (at -1.15 0) (size 1.3 1.5) (layers "F.Cu" "F.Paste" "F.Mask") (net 2  "+5V"))
+    (pad "2" smd rect   (at  1.15 0) (size 1.3 1.5) (layers "F.Cu" "F.Paste" "F.Mask") (net 10 "PB2_RECORD"))
+  )
+
+  ; ─────────────────────────────────────────────────────────────
+  ; R2 – 10kΩ SMD 0805 (Pull-Up PC1)
+  ; ─────────────────────────────────────────────────────────────
+  (footprint "Resistor_SMD:R_0805_2012Metric"
+    (layer "F.Cu") (at 38 24 0)
+    (property "Reference" "R2" (at 0 -2 0) (layer "F.SilkS") (effects (font (size 0.8 0.8))))
+    (property "Value" "10k" (at 0 2 0) (layer "F.Fab") (effects (font (size 0.8 0.8))))
+    (pad "1" smd rect   (at -1.15 0) (size 1.3 1.5) (layers "F.Cu" "F.Paste" "F.Mask") (net 2  "+5V"))
+    (pad "2" smd rect   (at  1.15 0) (size 1.3 1.5) (layers "F.Cu" "F.Paste" "F.Mask") (net 9  "PC1_SHIFT"))
+  )
+
+  ; ─────────────────────────────────────────────────────────────
+  ; R3 – 220Ω SMD 0805 (LED1 Vorwiderstand)
+  ; ─────────────────────────────────────────────────────────────
+  (footprint "Resistor_SMD:R_0805_2012Metric"
+    (layer "F.Cu") (at 4 18 0)
+    (property "Reference" "R3" (at 0 -2 0) (layer "F.SilkS") (effects (font (size 0.8 0.8))))
+    (property "Value" "220R" (at 0 2 0) (layer "F.Fab") (effects (font (size 0.8 0.8))))
+    (pad "1" smd rect   (at -1.15 0) (size 1.3 1.5) (layers "F.Cu" "F.Paste" "F.Mask") (net 2  "+5V"))
+    (pad "2" smd rect   (at  1.15 0) (size 1.3 1.5) (layers "F.Cu" "F.Paste" "F.Mask") (net 0  ""))
+  )
+
+  ; R4 – 220Ω SMD 0805 (LED2 Vorwiderstand)
+  (footprint "Resistor_SMD:R_0805_2012Metric"
+    (layer "F.Cu") (at 4 22 0)
+    (property "Reference" "R4" (at 0 -2 0) (layer "F.SilkS") (effects (font (size 0.8 0.8))))
+    (property "Value" "220R" (at 0 2 0) (layer "F.Fab") (effects (font (size 0.8 0.8))))
+    (pad "1" smd rect   (at -1.15 0) (size 1.3 1.5) (layers "F.Cu" "F.Paste" "F.Mask") (net 10 "PB2_RECORD"))
+    (pad "2" smd rect   (at  1.15 0) (size 1.3 1.5) (layers "F.Cu" "F.Paste" "F.Mask") (net 0  ""))
+  )
+
+  ; ─────────────────────────────────────────────────────────────
+  ; LED1 – 3mm grün (Power)
+  ; ─────────────────────────────────────────────────────────────
+  (footprint "LED_THT:LED_D3.0mm"
+    (layer "F.Cu") (at 4 24 0)
+    (property "Reference" "LED1" (at 0 -4 0) (layer "F.SilkS") (effects (font (size 1 1))))
+    (property "Value" "LED_GREEN_PWR" (at 0 4 0) (layer "F.Fab") (effects (font (size 1 1))))
+    (pad "K" thru_hole circle (at -1.27 0) (size 1.8 1.8) (drill 0.9) (layers "*.Cu" "*.Mask") (net 1  "GND"))
+    (pad "A" thru_hole circle (at  1.27 0) (size 1.8 1.8) (drill 0.9) (layers "*.Cu" "*.Mask") (net 0  ""))
+  )
+
+  ; LED2 – 3mm rot (Record)
+  (footprint "LED_THT:LED_D3.0mm"
+    (layer "F.Cu") (at 4 28 0)
+    (property "Reference" "LED2" (at 0 -4 0) (layer "F.SilkS") (effects (font (size 1 1))))
+    (property "Value" "LED_RED_REC" (at 0 4 0) (layer "F.Fab") (effects (font (size 1 1))))
+    (pad "K" thru_hole circle (at -1.27 0) (size 1.8 1.8) (drill 0.9) (layers "*.Cu" "*.Mask") (net 1  "GND"))
+    (pad "A" thru_hole circle (at  1.27 0) (size 1.8 1.8) (drill 0.9) (layers "*.Cu" "*.Mask") (net 10 "PB2_RECORD"))
+  )
+
+  ; ─────────────────────────────────────────────────────────────
+  ; BOARD OUTLINE (Edge.Cuts)
+  ; 56mm × 35mm, Ursprung (0,0) oben links
+  ; ─────────────────────────────────────────────────────────────
+  (gr_line (start  0    0  ) (end 56    0  ) (layer "Edge.Cuts") (stroke (width 0.05)))
+  (gr_line (start 56    0  ) (end 56   35  ) (layer "Edge.Cuts") (stroke (width 0.05)))
+  (gr_line (start 56   35  ) (end  0   35  ) (layer "Edge.Cuts") (stroke (width 0.05)))
+  (gr_line (start  0   35  ) (end  0    0  ) (layer "Edge.Cuts") (stroke (width 0.05)))
+
+  ; ─────────────────────────────────────────────────────────────
+  ; MOUNTING HOLES M2 (4 Ecken, 3mm Rand)
+  ; ─────────────────────────────────────────────────────────────
+  (footprint "MountingHole:MountingHole_2.2mm_M2" (layer "F.Cu") (at  3  3) (property "Reference" "H1" (at 0 0 0) (layer "F.Fab") (effects (font (size 0.8 0.8)))) (pad "" np_thru_hole circle (at 0 0) (size 2.2 2.2) (drill 2.2) (layers "*.Cu" "*.Mask")))
+  (footprint "MountingHole:MountingHole_2.2mm_M2" (layer "F.Cu") (at 53  3) (property "Reference" "H2" (at 0 0 0) (layer "F.Fab") (effects (font (size 0.8 0.8)))) (pad "" np_thru_hole circle (at 0 0) (size 2.2 2.2) (drill 2.2) (layers "*.Cu" "*.Mask")))
+  (footprint "MountingHole:MountingHole_2.2mm_M2" (layer "F.Cu") (at  3 32) (property "Reference" "H3" (at 0 0 0) (layer "F.Fab") (effects (font (size 0.8 0.8)))) (pad "" np_thru_hole circle (at 0 0) (size 2.2 2.2) (drill 2.2) (layers "*.Cu" "*.Mask")))
+  (footprint "MountingHole:MountingHole_2.2mm_M2" (layer "F.Cu") (at 53 32) (property "Reference" "H4" (at 0 0 0) (layer "F.Fab") (effects (font (size 0.8 0.8)))) (pad "" np_thru_hole circle (at 0 0) (size 2.2 2.2) (drill 2.2) (layers "*.Cu" "*.Mask")))
+
+  ; ─────────────────────────────────────────────────────────────
+  ; COPPER ZONES – GND Plane B.Cu (gesamte Platine)
+  ; ─────────────────────────────────────────────────────────────
+  (zone
+    (net 1) (net_name "GND") (layer "B.Cu") (tstamp "gnd-zone")
+    (hatch edge 0.508)
+    (connect_pads (clearance 0.2))
+    (min_thickness 0.2)
+    (fill yes (thermal_gap 0.3) (thermal_bridge_width 0.4))
+    (polygon (pts (xy 0.5 0.5) (xy 55.5 0.5) (xy 55.5 34.5) (xy 0.5 34.5)))
+  )
+
+  ; ─────────────────────────────────────────────────────────────
+  ; SIGNAL TRACES (F.Cu)
+  ; Breite: Power 0.4mm, Signal 0.25mm, Audio 0.3mm
+  ; ─────────────────────────────────────────────────────────────
+
+  ; +5V Rail: J1 Pin1 → C2 → U1 VCC → R1/R2
+  (segment (start  5.57 35) (end  5.57 30) (width 0.4) (layer "F.Cu") (net 2))
+  (segment (start  5.57 30) (end  4    30) (width 0.4) (layer "F.Cu") (net 2))
+  (segment (start  5.57 30) (end 54    30) (width 0.4) (layer "F.Cu") (net 2))
+  (segment (start 54   30) (end 54     5 ) (width 0.4) (layer "F.Cu") (net 2))
+  (segment (start 54    5) (end 46     5 ) (width 0.4) (layer "F.Cu") (net 2))
+
+  ; +3V3 Rail: J1 Pin4 → Poti-Versorgung
+  (segment (start 13.09 35) (end 13.09 28) (width 0.3) (layer "F.Cu") (net 3))
+  (segment (start 13.09 28) (end  7.5  28) (width 0.3) (layer "F.Cu") (net 3))
+  (segment (start  7.5  28) (end  7.5  16.5) (width 0.3) (layer "F.Cu") (net 3))
+  ; 3V3 zu RV1, RV2, RV3, RV4 (Pin1 je Poti)
+  (segment (start  7.5  16.5) (end  7.5  16.5) (width 0.3) (layer "F.Cu") (net 3))
+
+  ; GND Rails
+  (segment (start  8.11 35) (end  8.11 33) (width 0.4) (layer "F.Cu") (net 1))
+  (segment (start  8.11 33) (end  2    33) (width 0.4) (layer "F.Cu") (net 1))
+
+  ; PA7 → RV1 Wiper
+  (segment (start 15.73 35) (end 15.73 32) (width 0.25) (layer "F.Cu") (net 4))
+  (segment (start 15.73 32) (end 10    32) (width 0.25) (layer "F.Cu") (net 4))
+  (segment (start 10   32) (end  10   16.5) (width 0.25) (layer "F.Cu") (net 4))
+
+  ; PA6 → RV2 Wiper
+  (segment (start 18.27 35) (end 18.27 31) (width 0.25) (layer "F.Cu") (net 5))
+  (segment (start 18.27 31) (end 20    31) (width 0.25) (layer "F.Cu") (net 5))
+  (segment (start 20   31) (end  20   16.5) (width 0.25) (layer "F.Cu") (net 5))
+
+  ; PA4 → RV3 Wiper
+  (segment (start 20.81 35) (end 20.81 30) (width 0.25) (layer "F.Cu") (net 6))
+  (segment (start 20.81 30) (end 30    30) (width 0.25) (layer "F.Cu") (net 6))
+  (segment (start 30   30) (end  30   16.5) (width 0.25) (layer "F.Cu") (net 6))
+
+  ; PB3 → RV4 Wiper
+  (segment (start 46.21 35) (end 46.21 29) (width 0.25) (layer "F.Cu") (net 7))
+  (segment (start 46.21 29) (end 40    29) (width 0.25) (layer "F.Cu") (net 7))
+  (segment (start 40   29) (end  40   16.5) (width 0.25) (layer "F.Cu") (net 7))
+
+  ; PC0 PWM → C5 → U1 IN (Audio)
+  (segment (start 28.43 35) (end 28.43 28) (width 0.3) (layer "F.Cu") (net 8))
+  (segment (start 28.43 28) (end 54    28) (width 0.3) (layer "F.Cu") (net 8))
+  (segment (start 54   28) (end  54    8 ) (width 0.3) (layer "F.Cu") (net 8))
+  (segment (start 54    8) (end  42.6   8) (width 0.3) (layer "F.Cu") (net 8))
+
+  ; PB2 → R1 → SW2
+  (segment (start 41.13 35) (end 41.13 26) (width 0.25) (layer "F.Cu") (net 10))
+  (segment (start 41.13 26) (end 31.15 26) (width 0.25) (layer "F.Cu") (net 10))
+  (segment (start 31.15 26) (end 28.85 26) (width 0.25) (layer "F.Cu") (net 10))
+  (segment (start 28.85 26) (end 10.5  26) (width 0.25) (layer "F.Cu") (net 10))
+  (segment (start 10.5  26) (end  5.5  26) (width 0.25) (layer "F.Cu") (net 10))
+
+  ; PC1 → R2 → SW3
+  (segment (start 30.97 35) (end 30.97 27) (width 0.25) (layer "F.Cu") (net 9))
+  (segment (start 30.97 27) (end 39.15 27) (width 0.25) (layer "F.Cu") (net 9))
+  (segment (start 39.15 27) (end 36.85 27) (width 0.25) (layer "F.Cu") (net 9))
+  (segment (start 36.85 27) (end 15.5  27) (width 0.25) (layer "F.Cu") (net 9))
+
+  ; Audio OUT: U1 → J2
+  (segment (start 49.4  12.445) (end 49.4  20) (width 0.3) (layer "F.Cu") (net 11))
+  (segment (start 49.4  20) (end  44    20) (width 0.3) (layer "F.Cu") (net 11))
+  (segment (start 44   20) (end  44    24) (width 0.3) (layer "F.Cu") (net 11))
+
+  ; ─────────────────────────────────────────────────────────────
+  ; SILKSCREEN BESCHRIFTUNG
+  ; ─────────────────────────────────────────────────────────────
+  (gr_text "MUSIC STUDIO SHIELD" (at 28 2 0) (layer "F.SilkS")
+    (effects (font (size 1.5 1.5) (thickness 0.2))))
+  (gr_text "REV 1.2  56x35mm  2L FR4" (at 28 4 0) (layer "F.SilkS")
+    (effects (font (size 0.8 0.8) (thickness 0.12))))
+  (gr_text "FLIPPER ZERO EXPANSION" (at 28 33 0) (layer "F.SilkS")
+    (effects (font (size 0.8 0.8) (thickness 0.12))))
+  (gr_text "1x18 90deg GPIO" (at 28 34.2 0) (layer "F.SilkS")
+    (effects (font (size 0.7 0.7) (thickness 0.1))))
+)

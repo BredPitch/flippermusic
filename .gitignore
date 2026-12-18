@@ -1,0 +1,12 @@
+# Build- und Editor-Reste
+dist/
+.vscode/
+__pycache__/
+*.pyc
+.ufbt/
+
+# lokale Claude-Code-Einstellungen
+.claude/settings.local.json
+
+# Doppelte Kopie der Skills (liegen entpackt unter .claude/skills)
+claude-code-elektronik-skills.zip

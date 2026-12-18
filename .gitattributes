@@ -1,0 +1,9 @@
+* text=auto
+*.fap binary
+*.wav binary
+*.zip binary
+*.pdf binary
+*.png binary
+*.wasm binary
+*.gbr text eol=lf
+*.drl text eol=lf

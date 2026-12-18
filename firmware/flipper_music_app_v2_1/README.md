@@ -1,0 +1,211 @@
+# Music Studio 2.2 für Flipper Zero (mit Chaos-Modus)
+
+> **Neu in 2.2 (18.12.2026):** Seiten **KIT** (Tune/Decay je Drum-Spur, eigene WAV-Samples) und **FX**
+> (Delay mit Feedback, Drive, Crush, Swing, Glide, Env-Mod), **SHIFT-Potiebene** auf jeder Seite,
+> IR/433-Signale klingen je Taste bzw. Code verschieden. Details unten bei den Seiten und im Abschnitt *Gerätetest*.
+> Der Ordner heißt weiter `flipper_music_app_v2_1`.
+
+Drum Machine und Synthesizer mit eigener Klangerzeugung. Die App berechnet jeden Klang selbst
+(15.625 Abtastwerte pro Sekunde) und gibt ihn als 8-Bit-PWM aus:
+
+- **mit Music Studio Shield Rev 2.3 bis 2.5:** auf PA7 (Header-Pin 2) → Tiefpass → LM386 → Lautsprecher
+- **ohne Shield:** über den eingebauten Flipper-Lautsprecher (Einstellung *Ausgabe: Flipper*)
+
+**Shield-Erkennung (seit 01.12.2026):** Beim Start schaltet die App an PB3/PB2/PC3 kurz den internen Pull-down ein.
+Mit Shield ziehen dessen 10-kΩ-Pull-ups (R1–R3) die Leitungen auf HIGH. Sind mindestens 2 von 3 HIGH, gilt das Shield als erkannt.
+**Ohne Shield** startet die App direkt mit *Ausgabe: Flipper* und *Potis: aus* und meldet „Kein Shield: Flipper-Lautsprecher“.
+Vorher startete sie immer mit *Ausgabe: Shield* und blieb ohne Shield stumm (Befund beim ersten Gerätetest).
+
+**Fertige App-Dateien** (`firmware/build/`), je nach Firmware auf dem Flipper:
+
+| Firmware | Datei | API |
+|---|---|---|
+| Offiziell 1.5.1 | `music_studio_v2_2_official_fw1.5.1_api88.fap` | 88.2 |
+| Momentum mntm-012 | `music_studio_v2_2_momentum_mntm-012_api87.fap` | 87.1 |
+| Unleashed unlshd-097 | `music_studio_v2_2_unleashed_unlshd-097_api88.fap` | 88.30 |
+
+Die Datei kommt auf die SD-Karte nach `apps/Media/`, zum Beispiel mit qFlipper oder der Flipper-App fürs Handy.
+Nach einem Firmware-Update muss die App eventuell neu gebaut werden, sonst meldet der Flipper eine API-Abweichung.
+
+**Bildschirmtexte englisch (seit 08.12.2026, für die 40C3-Ausgabe):** Alle Texte auf dem Flipper-Display sind jetzt englisch.
+Die Beschreibung unten verwendet noch die alten deutschen Namen. Zuordnung:
+
+| bisher | jetzt |
+|---|---|
+| Wellenform: Sinus / Rechteck / Saege / Dreieck | Waveform: Sine / Square / Saw / Triangle |
+| Lautstaerke, Resonanz, Potis, Ausgabe, an / aus | Volume, Resonance, Knobs, Output, on / off |
+| Infrarot, Funk 433, Zufall, Anteil | Infrared, Radio 433, Random, Amount |
+| Zufall behalten / verwerfen | Keep random / Discard random |
+| Notenname H | B |
+| „Kein Shield: Flipper-Lautsprecher“, „USART belegt: CHAOS nur im Menue“ | „No shield: Flipper speaker“, „USART busy: CHAOS via menu“ |
+
+Ebenfalls neu: `application.fam` nennt die Quelldateien ausdrücklich (`sources=`), weil ufbt sonst `emulator/emu.c` mitbaut und abbricht.
+
+## Bedienung
+
+Die App hat vier Seiten (DRUMS → SYNTH → SOUND → CHAOS). **Back kurz** wechselt zur nächsten Seite, **Back gedrückt halten** beendet die App.
+
+### Seite DRUMS (Sequencer, 16 Schritte, 5 Spuren)
+
+| Taste | Funktion |
+| --- | --- |
+| ◀ / ▶ | Schritt wählen |
+| ▲ / ▼ | Spur wählen: Kick, Snare, HiHat, Clap, Synth |
+| OK | Schritt an/aus. Auf der Synth-Spur wird die Note gesetzt, die auf der Seite SYNTH eingestellt ist |
+| OK halten | Start / Stop |
+| SHIFT (Shield) + ◀ / ▶ | Tempo −/+ 5 BPM |
+| SHIFT (Shield) + OK | Spur leeren |
+
+### Seite SYNTH (live spielen)
+
+| Taste | Funktion |
+| --- | --- |
+| OK halten | Ton spielt, solange OK gedrückt ist |
+| ▲ / ▼ | Halbton höher / tiefer. Während OK gehalten wird, gleitet die Tonhöhe mit (Legato) |
+| ◀ / ▶ | Oktave tiefer / höher |
+| SHIFT (Shield) + ▲ / ▼ | Wellenform: Sinus, Rechteck, Säge, Dreieck |
+| SHIFT + Potis | Note, Oktave, Decay, Sustain (siehe *SHIFT-Potiebene*) |
+
+### Seite KIT (neu in 2.2)
+
+▲ / ▼ Spur (Kick, Snare, HiHat, Clap), OK nächste Spalte, ◀ / ▶ ändert. Jede Änderung spielt die Drum einmal an.
+
+| Spalte | Wirkung |
+| --- | --- |
+| Tune | −12 … +12 Halbtöne (Kick/Snare: Tonhöhe, HiHat/Clap: Filterfrequenz, Sample: Abspielgeschwindigkeit) |
+| Decay | Ausklingen 0–127, 64 = wie bisher (Faktor ×0,25 … ×4, zusätzlich zum RELEASE-Poti). Beim Sample: 127 = ganz ausspielen |
+| Sound | ▶ öffnet die Dateiauswahl für WAV-Dateien, ◀ schaltet zurück auf den eingebauten Klang |
+
+**Samples:** WAV-Dateien liegen in `/ext/apps_data/music_studio/samples/` (legt die App beim Start an).
+PCM 8 oder 16 Bit, mono oder stereo, 4–96 kHz. Beim Laden wird auf 15.625 Hz umgerechnet (linear), auf 8 Bit
+normalisiert und auf höchstens 1 s gekürzt; alle Samples zusammen höchstens 40 KB (≈ 2,6 s). Samples werden nicht
+gespeichert. Zum Testen liegen vier selbst erzeugte Beispiele in `firmware/samples/`.
+Hinweis: Der Dateibrowser zeigt „..“ und lässt nach oben navigieren; BACK im Sample-Ordner schließt ihn.
+
+### Seite FX (neu in 2.2)
+
+▲ / ▼ wählt, ◀ / ▶ ändert. Reihenfolge im Signalweg: Filter → Drive → Delay → Crush → Lautstärke.
+
+| Eintrag | Wirkung |
+| --- | --- |
+| Delay | aus, 1/16, 1/8, 3/16, 1/4 – folgt dem Tempo (Puffer 8192 Werte = 0,52 s, bei langsamen Tempi wird gekürzt) |
+| Feedback | Rückkopplung bis 85 %, mit leichtem Tiefpass im Rückweg |
+| Delay mix | Lautstärke der Echos |
+| Drive | weiche Übersteuerung (x/(1+|x|)) mit Pegelausgleich |
+| Crush | weniger Bits (bis 2 Bit) und Sample-and-Hold (bis ÷8) |
+| Swing | gerade Sechzehntel länger, ungerade kürzer, bis zum Triolen-Shuffle |
+| Glide | Portamento des Synths (5 ms … 0,6 s) |
+| Env mod | Hüllkurve der lautesten Synth-Stimme öffnet das Filter (303-artig, mit RESONANCE) |
+
+### SHIFT-Potiebene (neu in 2.2)
+
+Solange SHIFT gehalten wird, steuern die Potis andere Werte; ein Kasten über der Hilfezeile zeigt die Belegung.
+Ein Poti übernimmt erst, wenn es nach dem Umschalten um mindestens 4 Schritte bewegt wurde (kein Sprung).
+Das gilt auch beim Loslassen von SHIFT für die normale Ebene.
+
+| Seite | FILTER · RESO · ATTACK · RELEASE |
+| --- | --- |
+| SYNTH | Note (Halbton in der Oktave) · Oktave (C1–C6) · Decay · Sustain |
+| DRUMS, KIT | Tune · Decay der gewählten Spur · Swing · Tempo (Synth-Spur: Glide · Env mod · Swing · Tempo) |
+| FX | Feedback · Delay mix · Drive · Crush |
+| SOUND | Lautstärke · Decay · Sustain · Glide |
+| CHAOS | Anteil |
+
+### Seite SOUND (Einstellungen)
+
+▲ / ▼ wählt den Eintrag, ◀ / ▶ ändert den Wert. Einträge: Wellenform, Lautstärke, Decay, Sustain,
+Tempo, Filter, Resonanz, Attack, Release, *Potis an/aus*, *Ausgabe Shield/Flipper*, *5V an Pin 1*.
+Ohne Shield auf *Potis: aus* stellen, dann lassen sich Filter, Resonanz, Attack und Release hier einstellen.
+
+### Seite CHAOS (neu in 2.1)
+
+▲ / ▼ wählt den Eintrag, OK oder ◀ / ▶ schaltet um. Rechts zeigen zwei Balken, wie viel gerade
+über Infrarot (IR) und Funk (RF) ankommt; ein durchgestrichener Balken heißt: Quelle aus.
+
+| Eintrag | Wirkung |
+| --- | --- |
+| Chaos | Hauptschalter (auch mit dem CHAOS-Taster auf dem Shield Rev 2.4) |
+| Infrarot | Der IR-Empfänger des Flipper wird hörbar (Knattern). **Seit 2.2:** Jeder Code wird mit dem Infrarot-Decoder der Firmware erkannt (NEC, Samsung, RC5, SIRC …); unbekannte Codes bekommen einen Fingerabdruck aus dem ganzen Burst (bis 128 Flanken). Aus Gerät und Taste entsteht ein Hash, der Drum-Klang, Stimmung (±6 Halbtöne) und einen kurzen Ton (Moll-Pentatonik, feste Hüllkurve, unabhängig von den Potis) wählt – jede Taste klingt anders, dieselbe Taste immer gleich. Gehaltene Taste: Wirbel mit derselben Drum. Die Hilfezeile zeigt das erkannte Signal |
+| Funk 433 | Der Sub-GHz-Empfänger (433,92 MHz, OOK) wird hörbar: Grundrauschen als Knistern, Funksignale als Pulse. **Seit 2.2:** Pakete (Ende nach 3,5 ms Ruhe) werden über die letzten 24 Pulse gehasht; derselbe Code muss zweimal innerhalb von 300 ms kommen und spielt dann wie bei IR einen eigenen Klang. Ändert sich die Funkaktivität, öffnet sich das Filter. **Es wird nur empfangen, nie gesendet** |
+| Zufall | Am Anfang jedes Takts wird ein Drum-Schritt umgedreht und manchmal eine Synth-Note (Moll-Pentatonik) oder Pause gesetzt. Das eigentliche Pattern bleibt unverändert; auf DRUMS sind Zufallsschritte als Rahmen mit Punkt zu sehen |
+| Vibration | Vibrationsmotor pulst auf jede Kick (folgt der Vibrations-Einstellung des Flipper) |
+| LED | RGB-LED blinkt im Takt: Kick rot, Snare grün, Clap weiß, HiHat blau |
+| Anteil | wie laut IR und Funk dazugemischt werden und wie stark der Funk das Filter öffnet (0–127) |
+| Zufall behalten | übernimmt die Zufallsänderungen fest ins Pattern |
+| Zufall verwerfen | löscht die Zufallsänderungen, das Original-Pattern spielt wieder |
+
+Chaos aus lässt die Zufallsänderungen liegen (beim nächsten Chaos an geht es dort weiter).
+**SHIFT + CHAOS** auf dem Shield ist der Notaus: Chaos aus und Zufall verworfen.
+
+### Shield-Bedienelemente
+
+| Element | Funktion |
+| --- | --- |
+| RV1 FILTER | Tiefpass-Grenzfrequenz für alles (Drums und Synth), von dumpf bis hell |
+| RV2 RESONANCE | Betonung an der Filterkante (bis zum Pfeifen) |
+| RV3 ATTACK | Einblendzeit der Synth-Töne |
+| RV4 RELEASE | Ausklingzeit der Synth-Töne und Länge der Drums |
+| PLAY | Start / Stop |
+| REC | Aufnahme an/aus (rote LED). Bei laufendem Pattern werden Anschläge auf den nächsten Schritt gerundet ins Pattern geschrieben: auf DRUMS mit OK in der gewählten Spur, auf SYNTH jeder gespielte Ton in die Synth-Spur |
+| SHIFT | gedrückt halten für die Zweitfunktionen oben |
+| CHAOS (nur Rev 2.4) | Chaos-Modus an/aus; mit SHIFT: Notaus |
+
+Die Potis wirken sofort. Sie werden alle 20 ms gelesen.
+
+## Hardware-Hinweise
+
+- Die App schaltet die 5 V an Header-Pin 1 selbst ein (`furi_hal_power_enable_otg`) und beim Beenden wieder aus, falls sie sie eingeschaltet hat.
+- Das ADC des Flipper misst nur bis 2,5 V. Auf dem Shield Rev 2.3 begrenzt R9 (1 kΩ) die Poti-Oberseite deshalb auf ca. 2,36 V.
+- Belegte Pins: PA7 Audio, PA6/PA4/PC1/PC0 Potis, PB3/PB2/PC3 Taster, PB14 REC-LED, ab Rev 2.4 zusätzlich PB7 CHAOS-Taster (Header-Pin 14).
+- PB7 ist sonst der Empfangspin der seriellen Schnittstelle (Log-Ausgabe, Erkennung von Erweiterungsmodulen). Solange die App läuft,
+  schaltet sie die Erkennung von Erweiterungsmodulen ab und belegt die Schnittstelle – wie die GPIO-App des Flipper
+  (`expansion_disable`, `furi_hal_serial_control_acquire`). Beim Beenden wird beides zurückgegeben. Ist die Schnittstelle
+  schon belegt (z. B. USB-UART-Brücke aktiv), meldet die App „USART belegt“; Chaos lässt sich dann über die Seite CHAOS schalten.
+- Ohne Rev-2.4-Shield funktioniert der Chaos-Modus vollständig über die Seite CHAOS: alle Quellen sind im Flipper eingebaut.
+
+## Technik
+
+| Teil | Umsetzung |
+| --- | --- |
+| PWM | `furi_hal_pwm_start(FuriHalPwmOutputIdTim1PA7, 250000, 50)` → TIM1, 64 MHz / 256 = 250 kHz, 8 Bit |
+| Abtastrate | Repetition Counter RCR = 15 → Update-Interrupt alle 16 Perioden = 15.625 Hz (`FuriHalInterruptIdTim1UpTim16`) |
+| Puffer | Render-Thread (Priorität High, gibt die CPU ab, sobald der Puffer voll ist) rechnet Blöcke à 64 Samples in einen Ringpuffer von 256 Samples (12–16 ms Latenz). Aufnahme und Schrittanzeige rechnen diese Latenz heraus |
+| Mathematik | `sinf`, `cosf`, `tanf`, `expf`, `fmodf` und `abs` sind in der Firmware **nicht** für Apps freigegeben (`api_symbols.csv`). Die App nutzt deshalb eigene Funktionen in `ms_math.h` (nur `powf` ist freigegeben) |
+| Drums | Kick: Sinus mit Tonhöhen-Hüllkurve 160 → 50 Hz; Snare: 185-Hz-Ton + Rauschen (Hochpass 1,5 kHz); HiHat: Rauschen (Hochpass 5 kHz); Clap: drei Rausch-Bursts + Ausklang (Bandpass 1,2 kHz) |
+| Synth | 4 Stimmen, Sinus/Rechteck/Säge/Dreieck mit PolyBLEP gegen Aliasing, ADSR-Hüllkurve |
+| Filter | resonanter Tiefpass (State-Variable-Filter) auf der ganzen Mischung |
+| Chaos: Infrarot | IR-Empfänger (PA0, aktiv low) wird als einfacher Eingang gelesen, im Audio-Interrupt 15.625-mal pro Sekunde, und ohne Pufferverzögerung zugemischt. Die IR-Bibliothek der Firmware wird bewusst nicht benutzt: sie belegt TIM2, den der Funkempfang braucht |
+| Chaos: Funk | interner CC1101 über `subghz_devices_*` (gleiche Reihenfolge wie die Sub-GHz-App: reset, idle, Preset OOK 650 kHz async, Frequenz, flush, async RX). Der Timer-Interrupt des Funkempfangs meldet jede Flanke; der Pegel wird im Audio-Interrupt zugemischt |
+| Chaos: Vibration/LED | über den Notification-Dienst (`sequence_set_vibro_on`, `sequence_set_only_red_255` …), synchron zum hörbaren Schritt |
+
+## Bauen
+
+```
+ufbt          # baut music_studio.fap
+ufbt launch   # baut, kopiert auf den Flipper und startet
+```
+
+Geprüft wurde bisher (Stand 05.11.2026, offizielle Firmware Commit 9981d9d4 vom 30.10.2026):
+- Kompilierung aller Dateien gegen die echten Firmware-Header (Host-GCC, ohne Fehler und ohne Warnungen in App-Code).
+- Jedes von der App benutzte externe Symbol (191, inkl. Sub-GHz, Expansion, Serial, Notification) ist in `targets/f7/api_symbols.csv` mit `+` für Apps freigegeben.
+- Chaos-Klangpfad auf dem PC simuliert (Audio-Engine + Interrupt mit nachgebildetem IR-Signal einer NEC-Fernbedienung und Funkrauschen/Sender):
+  kein Pufferunterlauf, keine Übersteuerung bei Anteil 64, Original-Pattern bleibt unverändert. Ergebnis: `test_chaos_demo_15625Hz.wav`
+  (0–4 s Rauschen + Zufall, 4–7 s Fernbedienung gehalten, 9–12 s 433-MHz-Sender).
+  Der Prüflauf erkennt im Gegentest sowohl gesperrte Funktionen (z. B. `sinf`) als auch Tippfehler.
+- Unabhängiges Review (Timer-Konfiguration TIM1/TIM16, Interrupt, Threads, Bedienlogik); alle Befunde sind eingearbeitet.
+
+**Gerätetest 01.12.2026** (Flipper Zero, offizielle Firmware 1.5.1, ohne Shield):
+- Build mit `ufbt` gegen die SDKs von Offiziell 1.5.1, Momentum mntm-012 und Unleashed unlshd-095: ohne Fehler und Warnungen. `APPCHK` hat bei allen drei bestanden.
+- **Neu gebaut am 08.12.2026** (englische Texte) gegen Offiziell 1.5.1 (API 88.2), Momentum mntm-012 (API 87.1) und Unleashed unlshd-097 (API 88.30; vorher unlshd-095): ohne Fehler und Warnungen, `APPCHK` bestanden. Am Gerät noch nicht wieder getestet; das Web-Klanglabor (`emulator/emu.wasm`) ist nicht neu gebaut (kein clang auf diesem PC).
+- **18.12.2026, App 2.2:** KIT, FX, SHIFT-Potiebene, Samples, IR/433 je Code. Alle drei Builds ohne Warnungen (`firmware/build/music_studio_v2_2_*.fap`, alte 2.1-Dateien in `build/alt_v2_1/`). Am Gerät (Offiziell 1.5.1, mit Shield) geprüft: alle Seiten per Bildschirmfoto, WAV laden (16 Bit mono/stereo 44,1 kHz, 8 Bit 22,05 kHz), Samples während der Wiedergabe entfernen, Wiedergabe mit vier Samples + Delay (Feedback 80) + Drive + Crush: **0 Unterläufe**. Freier Heap mit App ≈ 74 KB ohne Samples, ≈ 42 KB mit 33 KB Samples; während des Dateidialogs sank das Minimum auf ≈ 26 KB. **Nicht geprüft:** SHIFT-Potiebene (braucht die echte SHIFT-Taste), IR/433 je Taste (braucht Fernbedienung), Momentum/Unleashed am Gerät.
+- **18.12.2026, Anzeige:** SYNTH neu angeordnet (Filterbalken lag in der Hüllkurve), SOUND zeigt 4 Zeilen mit Scrollbalken (Hilfezeile überdeckte die 5. Zeile). Solange SHIFT am Shield gehalten wird, zeigt die Hilfezeile die Zweitfunktionen der Seite (DRUMS: Tempo/Spur leeren, SYNTH: Wellenform, sonst SHIFT+CHAOS = Panic). Am Gerät per Bildschirmfoto geprüft (Offiziell 1.5.1); alle drei Builds neu, ohne Warnungen. emu.wasm weiterhin nicht neu gebaut.
+- Auf dem Gerät laufen gelassen: etwa 10 Minuten mit *Ausgabe: Shield* und 2 Minuten mit dem internen Lautsprecher, beide Male **0 Pufferunterläufe**. Die App ließ sich sauber beenden, Rückgabewert 0. Die USART wurde zurückgegeben (Expansion-Einstellungen neu geladen).
+- Befund: Ohne Shield war die App stumm, weil sie mit *Ausgabe: Shield* startete. Behoben durch die Shield-Erkennung. Danach kam der Ton über den internen Lautsprecher.
+- Diagnose: Auf Log-Stufe *debug* (`log debug` im CLI) meldet die App jede Sekunde Signalpegel, Filter, Lautstärke und Unterläufe. Beim Stoppen der Ausgabe schreibt sie die Unterläufe auf Stufe *info*.
+- Auf Momentum und Unleashed ist die App **nicht am Gerät getestet**.
+
+**Noch nicht am Gerät geprüft:** Shield-Betrieb (Potis, Taster, LM386), CHAOS-Quellen und CPU-Last bei starkem Funkrauschen.
+Beim Test auf dem Gerät besonders auf Knacken (Pufferunterlauf, `ms_engine_underruns()`), CPU-Last
+und das Zusammenspiel mit dem internen Lautsprecher achten. Für den Chaos-Modus zusätzlich prüfen: CPU-Last bei starkem
+Funkrauschen (jede Flanke ist ein Interrupt, wie bei „Read RAW“ der Sub-GHz-App) und ob der IR-Empfänger ohne IR-Bibliothek
+Signale liefert (laut Firmware-Quelltext hat er keine eigene Stromversorgungs-Schaltung, das ist aber am Gerät zu bestätigen).

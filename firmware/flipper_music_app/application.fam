@@ -1,0 +1,18 @@
+App(
+    appid="music_studio",
+    name="Music Studio",
+    apptype=FlipperAppType.EXTERNAL,
+    entry_point="music_studio_app",
+    requires=[
+        "gui",
+        "notification",
+    ],
+    stack_size=4 * 1024,
+    order=10,
+    fap_icon="music_studio_icon.png",
+    fap_category="Music",
+    fap_version=(1, 0),
+    fap_description="Drum Machine & Synthesizer with GPIO support",
+    fap_author="MusicStudio",
+    fap_weburl="https://github.com/flipper-apps/music-studio",
+)

@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Music Studio Shield – 40C3 flyer</title>
+<style>
+  @page { size: A5 portrait; margin: 0; }
+  * { box-sizing: border-box; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { margin: 0; font-family: "Segoe UI", Inter, Arial, sans-serif; color: #111; }
+  .sheet { width: 148mm; height: 210mm; padding: 8mm 11mm 6mm; position: relative; overflow: hidden; display: flex; flex-direction: column; }
+  .mono { font-family: Consolas, "JetBrains Mono", "Courier New", monospace; }
+  .top { display: flex; justify-content: space-between; align-items: center; font-family: Consolas, monospace; font-size: 9.5pt;
+         letter-spacing: 1.5pt; font-weight: 700; }
+  .tag { background: #e0005a; color: #fff; padding: 1.2mm 2.6mm; }
+  h1 { font-family: Consolas, "JetBrains Mono", monospace; font-size: 31pt; line-height: 0.95; margin: 4mm 0 2mm; letter-spacing: -1pt; }
+  h1 span { color: #e0005a; }
+  .sub { font-size: 11.5pt; line-height: 1.3; margin: 0 0 3mm; }
+  .board { width: 58mm; display: block; margin: 0 auto 3mm; }
+  .feat { display: grid; grid-template-columns: 1fr 1fr; gap: 2mm 5mm; font-size: 9pt; line-height: 1.28; margin-bottom: 3mm; }
+  .feat div { border-top: 1pt solid #111; padding-top: 1.3mm; }
+  .feat b { font-family: Consolas, monospace; display: block; font-size: 10pt; }
+  .wave { height: 5mm; width: 100%; margin: 0 0 2mm; display: block; flex: none; }
+  .info { margin-top: auto; border: 1.6pt solid #111; padding: 3mm 4mm; font-size: 10.5pt; }
+  .row { display: flex; align-items: baseline; gap: 3mm; margin: 1.8mm 0; }
+  .row b { font-family: Consolas, monospace; width: 22mm; flex: none; }
+  .row .line { flex: 1; border-bottom: 0.9pt solid #111; height: 5mm; }
+  .limited { font-family: Consolas, monospace; font-weight: 700; color: #e0005a; letter-spacing: 1pt; font-size: 10pt; margin-bottom: 1mm; }
+  .fine { font-size: 6.8pt; color: #555; margin-top: 2.5mm; line-height: 1.3; }
+</style>
+</head>
+<body>
+<div class="sheet">
+  <div class="top"><span>FLIPPER ZERO ADD-ON · SOLDERING KIT</span><span class="tag">40C3 EDITION</span></div>
+
+  <h1>MAKE YOUR<br>FLIPPER<br><span>MAKE NOISE.</span></h1>
+  <p class="sub"><b>Music Studio Shield</b> – a drum machine &amp; synthesizer board you solder yourself.
+  Plug it on, hit PLAY, turn the knobs.</p>
+
+  <svg class="wave" viewBox="0 0 252 12" preserveAspectRatio="none" aria-hidden="true">
+    <path d="M0 6 h12 v-5 h12 v10 h12 v-5 l12 -5 l12 10 l12 -10 l12 10 l12 -5 h6 q6 -9 12 0 t12 0 t12 0 t12 0 h6 l3 -4 l3 7 l3 -9 l3 11 l3 -8 l3 6 l3 -3 h9 v-5 h12 v10 h12 v-5 l12 -5 l12 10 l12 -10 l12 10 l6 -5 h12"
+          fill="none" stroke="#111" stroke-width="1.3" stroke-linejoin="round"/>
+  </svg>
+
+  <img class="board" src="img/overview.svg" alt="Music Studio Shield board">
+
+  <div class="feat">
+    <div><b>16-STEP DRUMS</b>Kick, snare, hihat, clap + a synth track. Record live with REC.</div>
+    <div><b>4-VOICE SYNTH</b>Sine, square, saw, triangle. Real resonant filter on four knobs.</div>
+    <div><b>CHAOS BUTTON</b>IR remotes and 433&nbsp;MHz noise around you become rhythm. Receive only.</div>
+    <div><b>BEGINNER-FRIENDLY</b>Through-hole parts only, big pads, step-by-step guide. One evening.</div>
+  </div>
+
+  <div class="info">
+    <div class="limited">LIMITED RUN · FIRST COME, FIRST SOLDERED</div>
+    <div class="row"><b>PRICE</b><span class="line"></span></div>
+    <div class="row"><b>FIND US</b><span class="line"></span></div>
+    <div class="row"><b>CONTACT</b><span class="line"></span></div>
+  </div>
+
+  <p class="fine">Flipper Zero not included. Independent hobby project – not affiliated with the Chaos Computer Club e.V. or Flipper Devices Inc.
+  “Flipper Zero” is a trademark of its owner.</p>
+</div>
+</body>
+</html>
