@@ -202,7 +202,15 @@ Geprüft wurde bisher (Stand 05.11.2026, offizielle Firmware Commit 9981d9d4 vom
 - Auf dem Gerät laufen gelassen: etwa 10 Minuten mit *Ausgabe: Shield* und 2 Minuten mit dem internen Lautsprecher, beide Male **0 Pufferunterläufe**. Die App ließ sich sauber beenden, Rückgabewert 0. Die USART wurde zurückgegeben (Expansion-Einstellungen neu geladen).
 - Befund: Ohne Shield war die App stumm, weil sie mit *Ausgabe: Shield* startete. Behoben durch die Shield-Erkennung. Danach kam der Ton über den internen Lautsprecher.
 - Diagnose: Auf Log-Stufe *debug* (`log debug` im CLI) meldet die App jede Sekunde Signalpegel, Filter, Lautstärke und Unterläufe. Beim Stoppen der Ausgabe schreibt sie die Unterläufe auf Stufe *info*.
-- Auf Momentum und Unleashed ist die App **nicht am Gerät getestet**.
+- **19.12.2026, App 2.2 auf allen drei Firmwares am Gerät getestet** (derselbe Flipper, nacheinander umgeflasht, danach zurück auf Offiziell 1.5.1 und interne Einstellungen aus der Sicherung wiederhergestellt). Je Firmware: passende `.fap` installiert (md5 geprüft), alle 6 Seiten per Bildschirmfoto, WAV über den Dateidialog geladen, Wiedergabe mit Sample + Delay 1/8 (Feedback 68) + Drive 32, App sauber beendet. Test ohne Shield (Ausgabe Flipper-Lautsprecher).
+
+  | Firmware | API | Anzeige | Sample laden | Unterläufe | freier Heap (min.) |
+  |---|---|---|---|---|---|
+  | Momentum mntm-012 | 87.1 | ok | ok | 0 | 74,8 KB (62,6 KB) |
+  | Unleashed unlshd-097 | 88.30 | ok | ok | 0 | 67,6 KB (54,0 KB) |
+  | Offiziell 1.5.1 | 88.2 | ok | ok | 0 | 73,3 KB (61,1 KB) |
+
+  Hinweis zum Umflashen per CLI: `storage extract` kann auf dem Flipper keine `.tgz` entpacken („Decompression failed“); die Update-Dateien müssen entpackt auf die SD-Karte. Nach dem Wechsel zwischen Firmwares fehlte `/int/.key.u2f` – daher vorher `update backup` und danach `update restore`.
 
 **Noch nicht am Gerät geprüft:** Shield-Betrieb (Potis, Taster, LM386), CHAOS-Quellen und CPU-Last bei starkem Funkrauschen.
 Beim Test auf dem Gerät besonders auf Knacken (Pufferunterlauf, `ms_engine_underruns()`), CPU-Last
