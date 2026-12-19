@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Music Studio Shield – 40C3 kit bag sticker</title>
+<!--
+  Kit-bag sticker in the 40C3 "Model Citizens" style (styleguide V1.4):
+  colours [0, A, B] + sRGB values from the guide, Jersey 10 (SIL OFL) for headings, Hack (MIT) for text.
+  The official 40C3 logo/artwork is NOT used – the knob citizen is our own drawing.
+
+  URL parameters:
+    ?mode=sheet   (default) A4 sheet, 21 labels 63.5 x 38.1 mm (Avery Zweckform L7160 layout, 3 x 7)
+    ?mode=single  one sticker with 2 mm bleed on every side (for sticker print shops)
+    ?mode=preview one sticker, enlarged on screen
+    &theme=light  light variant (saves toner)
+-->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jersey+10&display=block">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hack-font@3/build/web/hack.css">
+<style>
+  /* 40C3 styleguide V1.4, sRGB IEC61966-2.1 */
+  :root {
+    --bg: #031202;      /* B */
+    --fg: #DFEED5;      /* A */
+    --acc: #75B54B;     /* 0 */
+    --acc-ink: #031202; /* text on accent */
+    --small: #75B54B;   /* small accent text */
+  }
+  body.light {
+    --bg: #DFEED5;
+    --fg: #031202;
+    --acc: #75B54B;
+    --acc-ink: #031202;
+    --small: #3B5831;   /* 9 – readable small text on A */
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { margin: 0; background: #fff; }
+  body.preview { background: #1b1b1b; padding: 10mm; }
+
+  .sheet { position: relative; width: 210mm; height: 297mm; overflow: hidden; background: #fff; }
+  .label { position: absolute; width: 63.5mm; height: 38.1mm; overflow: visible; }
+  .label svg, .single svg { display: block; overflow: visible; }
+
+  .single { width: 67.5mm; height: 42.1mm; overflow: hidden; background: var(--bg); }
+  .single svg { margin: 2mm; }
+  body.preview .single { transform: scale(4); transform-origin: 0 0; }
+
+  .t-hack  { font-family: Hack, monospace; }
+  .t-jersey { font-family: "Jersey 10", monospace; }
+</style>
+</head>
+<body>
+<template id="sticker">
+  <svg width="63.5mm" height="38.1mm" viewBox="0 0 63.5 38.1" xmlns="http://www.w3.org/2000/svg">
+    <!-- background incl. 2 mm bleed -->
+    <rect x="-2" y="-2" width="67.5" height="42.1" fill="var(--bg)"/>
+
+    <!-- top: loud header + quiet header -->
+    <rect x="3" y="3" width="20.6" height="4.4" fill="var(--acc)"/>
+    <text x="4.1" y="6.05" class="t-hack" font-weight="700" font-size="1.78" fill="var(--acc-ink)">DIY SOLDERING KIT</text>
+    <rect x="37.6" y="3" width="22.9" height="4.4" fill="none" stroke="var(--acc)" stroke-width="0.35"/>
+    <text x="49.05" y="6.55" text-anchor="middle" class="t-jersey" font-size="4.1" letter-spacing="0.1" fill="var(--acc)">40C3 EDITION</text>
+
+    <!-- knob citizen (own drawing): pot knob with scale rays, OO eyes, square-wave mouth -->
+    <g stroke="var(--acc)" stroke-width="0.75" stroke-linecap="butt">
+      <line x1="4.25" y1="14.31" x2="2.71" y2="13.42"/>
+      <line x1="7.31" y1="11.25" x2="6.42" y2="9.71"/>
+      <line x1="11.5" y1="10.13" x2="11.5" y2="8.35"/>
+      <line x1="15.69" y1="11.25" x2="16.58" y2="9.71"/>
+      <line x1="18.75" y1="14.31" x2="20.29" y2="13.42"/>
+    </g>
+    <circle cx="11.5" cy="18.5" r="6.9" fill="var(--fg)"/>
+    <line x1="11.5" y1="11.9" x2="11.5" y2="14.5" stroke="var(--bg)" stroke-width="1.1"/>
+    <circle cx="9.05" cy="18.1" r="1.75" fill="var(--bg)"/>
+    <circle cx="13.95" cy="18.1" r="1.75" fill="var(--bg)"/>
+    <circle cx="9.65" cy="18.45" r="0.75" fill="var(--fg)"/>
+    <circle cx="14.55" cy="18.45" r="0.75" fill="var(--fg)"/>
+    <polyline points="8.0,22.3 9.4,22.3 9.4,21.2 10.8,21.2 10.8,22.3 12.2,22.3 12.2,21.2 13.6,21.2 13.6,22.3 15.0,22.3"
+              fill="none" stroke="var(--bg)" stroke-width="0.6" stroke-linejoin="miter"/>
+
+    <!-- word mark -->
+    <text x="21.6" y="15.9" class="t-hack" font-weight="700" font-size="3.55" fill="var(--fg)">MUSIC STUDIO_</text>
+    <text x="21.6" y="20.3" class="t-hack" font-weight="700" font-size="3.55" fill="var(--fg)">SHIELD</text>
+    <text x="21.6" y="24.3" class="t-hack" font-size="1.72" fill="var(--small)">drum machine + synth // rev 2.5</text>
+
+    <!-- ruler -->
+    <g stroke="var(--acc)" stroke-width="0.3" fill="none">
+      <path d="M3 26.6 V27.6 H60.5 V26.6"/>
+      <path d="M8.75 27.6 V27.0 M14.5 27.6 V26.6 M20.25 27.6 V27.0 M26 27.6 V26.6 M31.75 27.6 V27.0
+               M37.5 27.6 V26.6 M43.25 27.6 V27.0 M49 27.6 V26.6 M54.75 27.6 V27.0"/>
+    </g>
+
+    <!-- deco symbols -->
+    <g stroke="var(--acc)" stroke-width="0.4" fill="none">
+      <rect x="3.2" y="29.6" width="4.6" height="4.6"/>
+      <path d="M3.2 29.6 L7.8 34.2 M7.8 29.6 L3.2 34.2"/>
+      <rect x="9.0" y="29.6" width="4.6" height="4.6"/>
+      <rect x="14.8" y="29.6" width="4.6" height="4.6"/>
+    </g>
+    <polygon fill="var(--fg)" points="11.3,30.35 11.77,31.45 12.95,31.53 12.05,32.3 12.33,33.45 11.3,32.82 10.27,33.45 10.55,32.3 9.65,31.53 10.83,31.45"/>
+    <rect x="14.8" y="29.6" width="2.3" height="4.6" fill="var(--acc)"/>
+    <rect x="20.6" y="29.6" width="4.6" height="4.6" fill="var(--acc)"/>
+    <polygon fill="var(--bg)" points="22.9,30.35 24.45,31.9 22.9,33.45 21.35,31.9"/>
+
+    <!-- compliance check -->
+    <text x="27.6" y="31.45" class="t-hack" font-size="1.62" fill="var(--fg)">[ ] compliant</text>
+    <text x="27.6" y="34.05" class="t-hack" font-weight="700" font-size="1.62" fill="var(--fg)">[x] difficult to model</text>
+
+    <!-- pixel heart -->
+    <g fill="var(--acc)">
+      <rect x="53.6" y="29.8" width="1" height="1"/><rect x="54.7" y="29.8" width="1" height="1"/>
+      <rect x="57.0" y="29.8" width="1" height="1"/><rect x="58.1" y="29.8" width="1" height="1"/>
+      <rect x="52.5" y="30.9" width="1" height="1"/><rect x="53.6" y="30.9" width="1" height="1"/><rect x="54.7" y="30.9" width="1" height="1"/>
+      <rect x="55.85" y="30.9" width="1" height="1"/>
+      <rect x="57.0" y="30.9" width="1" height="1"/><rect x="58.1" y="30.9" width="1" height="1"/><rect x="59.2" y="30.9" width="1" height="1"/>
+      <rect x="53.6" y="32.0" width="1" height="1"/><rect x="54.7" y="32.0" width="1" height="1"/><rect x="55.85" y="32.0" width="1" height="1"/>
+      <rect x="57.0" y="32.0" width="1" height="1"/><rect x="58.1" y="32.0" width="1" height="1"/>
+      <rect x="54.7" y="33.1" width="1" height="1"/><rect x="55.85" y="33.1" width="1" height="1"/><rect x="57.0" y="33.1" width="1" height="1"/>
+      <rect x="55.85" y="34.2" width="1" height="1"/>
+    </g>
+  </svg>
+</template>
+
+<script>
+  const p = new URLSearchParams(location.search);
+  const mode = p.get('mode') || 'sheet';
+  if (p.get('theme') === 'light') document.body.classList.add('light');
+  const tpl = document.getElementById('sticker');
+  const page = document.createElement('style');
+
+  if (mode === 'sheet') {
+    // Avery Zweckform L7160: 3 x 7, 63.5 x 38.1 mm, top 15.15 mm, left 7.2 mm, pitch 66.04 x 38.1 mm
+    page.textContent = '@page { size: A4 portrait; margin: 0; }';
+    const sheet = document.createElement('div');
+    sheet.className = 'sheet';
+    // backgrounds first (with 1 mm bleed, so slight printer offsets leave no white edge) ...
+    for (let r = 0; r < 7; r++) for (let c = 0; c < 3; c++) {
+      const b = document.createElement('div');
+      b.style.cssText = `position:absolute;background:var(--bg);left:${7.2 + c * 66.04 - 1}mm;top:${15.15 + r * 38.1 - 1}mm;width:65.5mm;height:40.1mm`;
+      sheet.appendChild(b);
+    }
+    // ... then the stickers on top
+    for (let r = 0; r < 7; r++) for (let c = 0; c < 3; c++) {
+      const l = document.createElement('div');
+      l.className = 'label';
+      l.style.left = (7.2 + c * 66.04) + 'mm';
+      l.style.top = (15.15 + r * 38.1) + 'mm';
+      const svg = tpl.content.cloneNode(true);
+      svg.querySelector('rect').remove();   // bleed rect not needed, background drawn above
+      l.appendChild(svg);
+      sheet.appendChild(l);
+    }
+    document.body.appendChild(sheet);
+  } else {
+    page.textContent = '@page { size: 67.5mm 42.1mm; margin: 0; }';
+    if (mode === 'preview') document.body.classList.add('preview');
+    const s = document.createElement('div');
+    s.className = 'single';
+    s.appendChild(tpl.content.cloneNode(true));
+    document.body.appendChild(s);
+  }
+  document.head.appendChild(page);
+</script>
+</body>
+</html>
