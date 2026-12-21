@@ -14,11 +14,21 @@
 >   und war vorher ab ~30 am Anschlag. Swing verschiebt Schritt 2, 4, 6 … um bis zu 42 ms bei 120 BPM; im Demo-Pattern
 >   liegt dort nichts, deshalb war er dort nicht zu hören.
 > - **Display-Licht:** SOUND → *Display light* always (Standard) / auto. Bei auto halten Shield-Taster und Potis das Licht an.
-> - **Delfin-Bildschirmschoner:** SOUND → *Dolphin* aus / nach 5, 15 (Standard), 30, 60 s ohne Eingabe. Ein eigener Pixel-Delfin
->   (gezeichnet von `tools/make_dolphin.py`) spielt Drum-Machine bzw. Keyboard im Takt des Patterns; bei Stopp döst er.
->   Eine Flipper-Taste weckt auf (die Taste wird dabei verschluckt); Shield-Taster und Potis funktionieren weiter.
-> - **Taster-Entprellung:** Drücken zählt erst nach 3 Abfragen (60 ms), Loslassen nach 2. Verworfene kurze Impulse stehen
->   im Log (`log debug`: „SHIFT: Stoerimpuls … verworfen“) – hilft beim Suchen von Wackelkontakten.
+> - **Delfin-Bildschirmschoner:** SOUND → *Dolphin* aus / nach 5, 15 (Standard), 30, 60 s ohne Eingabe. Bühnenszene im Stil
+>   der Flipper-Animationen (schwarzer Grund, Sterne, zwei Lautsprecher): ein eigener Delfin mit Kopfhörern (gezeichnet von
+>   `tools/make_dolphin.py`, keine Bilder aus der Firmware übernommen) taucht hinter dem Gerät auf und spielt im echten Takt –
+>   Lauflicht und Pads folgen dem Sequencer, die Flossen schlagen bei Treffern, der Kopf nickt auf jede Viertel, die
+>   Lautsprecher pumpen mit der Kick, Noten steigen auf. Alle 8 s wechselt er ans Keyboard (die gespielte Taste ist gedrückt).
+>   Bei Stopp schläft er auf dem Gerät ein (Zzz). Eine Flipper-Taste weckt auf (die Taste wird dabei verschluckt);
+>   Shield-Taster und Potis funktionieren weiter. Der Schoner zeichnet nur ca. 12 Bilder/s (spart Akku; mit 50 Bildern/s
+>   brach beim Testen die USB-Bildschirmübertragung ab und der Flipper startete zweimal neu).
+> - **Taster-Entprellung:** Drücken zählt erst nach 3 Abfragen (60 ms), Loslassen nach 2. Jeder Tasterwechsel und jeder
+>   verworfene kurze Impuls steht mit den vier Poti-Spannungen im Log (`log debug`, z. B. „SHIFT gedrueckt  Potis 2431 1217
+>   1630 1817 mV“) – so lassen sich Wackelkontakte und Kriechströme finden.
+> - **Befund am Bausatz (21.12.2026):** SHIFT löste abhängig vom RELEASE-Poti aus. Im Log fiel bei jedem SHIFT-„Druck“ die
+>   RV4-Spannung (PC0) von 1,83 V auf 0,7 V und die übrigen Potis um 7 % – zwischen PC3 und PC0 besteht ein Kriechweg von
+>   ca. 1,4 kΩ (gerechnet). PC3 und PC0 laufen auf der Oberseite nebeneinander (Abstand 0,4–0,65 mm an der PC3-Durchkontaktierung
+>   bei x 58 / y 39 und am PC3-Ende von R3). Kein Firmwarefehler; Abhilfe: Stelle reinigen/prüfen (Anleitung, Fehlersuche).
 
 > **Neu in 2.2 (18.12.2026):** Seiten **KIT** (Tune/Decay je Drum-Spur, eigene WAV-Samples) und **FX**
 > (Delay mit Feedback, Drive, Crush, Swing, Glide, Env-Mod), **SHIFT-Potiebene** auf jeder Seite,

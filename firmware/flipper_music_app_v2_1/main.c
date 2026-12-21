@@ -820,7 +820,7 @@ static void poll_shield(App* app) {
     if(!ms_shield_poll(app->shield, pots, &b)) return;
     bool moved = false;
     for(size_t i = 0; i < 4; i++)
-        if(ms_abs((int)pots[i] - (int)app->pots[i]) >= 3) moved = true;
+        if(ms_abs((int)pots[i] - (int)app->pots[i]) >= 4) moved = true; /* Zittern weckt den Bildschirmschoner nicht */
     memcpy(app->pots, pots, sizeof(pots));
     /* SHIFT-Ebene gehoert zu Seite, Spur und Schritt: wechselt eins davon, erst nach Bewegung uebernehmen */
     const uint32_t ctx = ((uint32_t)app->page << 24) | ((uint32_t)app->kit_row << 16) |
@@ -1300,93 +1300,159 @@ static void draw_chaos(Canvas* c, App* app) {
     draw_footer(c, app, sig_text, "SHIFT+CHAOS = Panic"); /* Signal, Meldung oder SHIFT-Hinweis */
 }
 
-/* ------------------------------------------------------------------ Bildschirmschoner: Delfin spielt mit */
+/* ------------------------------------------------------------------ Bildschirmschoner: Delfin spielt mit
+ * Buehne mit schwarzem Hintergrund im Stil der Flipper-Animationen. Der Delfin (eigene Zeichnung,
+ * tools/make_dolphin.py) spielt im echten Takt: Pads und Lauflicht folgen dem Sequencer, die Arme schlagen
+ * bei Treffern, der Kopf nickt auf jede Viertel, die Lautsprecher pumpen mit der Kick.
+ * Laeuft nichts, schlaeft er auf dem Geraet ein. Erst Maske weiss, dann Linien schwarz zeichnen. */
+static void draw_masked(Canvas* c, int x, int y, const Icon* mask, const Icon* lines) {
+    canvas_set_bitmap_mode(c, true); /* leere Pixel durchsichtig lassen */
+    canvas_set_color(c, ColorWhite);
+    canvas_draw_icon(c, x, y, mask);
+    canvas_set_color(c, ColorBlack);
+    canvas_draw_icon(c, x, y, lines);
+    canvas_set_bitmap_mode(c, false);
+}
+
 static void draw_note_glyph(Canvas* c, int x, int y) {
-    canvas_draw_disc(c, x, y, 2);
-    canvas_draw_line(c, x + 2, y, x + 2, y - 6);
-    canvas_draw_line(c, x + 2, y - 6, x + 4, y - 4);
+    canvas_draw_disc(c, x, y, 1);
+    canvas_draw_line(c, x + 1, y, x + 1, y - 5);
+    canvas_draw_line(c, x + 1, y - 5, x + 3, y - 3);
+}
+
+static void draw_speaker(Canvas* c, int x, bool kick) {
+    canvas_draw_frame(c, x, 20, 20, 33);
+    const int r = kick ? 7 : 6;
+    canvas_draw_circle(c, x + 9, 40, r);
+    if(kick) canvas_draw_circle(c, x + 9, 40, r - 2);
+    canvas_draw_disc(c, x + 9, 40, 2);
+    canvas_draw_circle(c, x + 9, 26, 2);
 }
 
 static void draw_saver(Canvas* c, App* app) {
     const uint32_t t = furi_get_tick() - app->saver_t0;
     const bool playing = ms_engine_is_playing(app->engine);
     int8_t st = ms_engine_current_step(app->engine);
-    if(st < 0) st = (int8_t)((t / 250u) % MS_STEPS); /* gestoppt: ruhiger eigener Takt */
+    if(st < 0) st = 0;
     const MsPattern* pat = &app->pats[playing ? (app->params.pat_playing & 1u) : edit_index(app)];
-    bool hit[4], any = false;
-    for(uint8_t k = 0; k < 4; k++) {
-        hit[k] = playing && ms_step_on(pat, &app->params, k, (uint8_t)st);
-        any = any || hit[k];
-    }
+    bool hit[4] = {false, false, false, false};
+    for(uint8_t k = 0; k < 4 && playing; k++) hit[k] = ms_step_on(pat, &app->params, k, (uint8_t)st);
     const uint8_t note = playing ? ms_step_note(pat, &app->params, (uint8_t)st) : MS_NO_NOTE;
-    const bool synth_scene = ((t / 8000u) % 2u) == 1u; /* alle 8 s Instrument wechseln */
-    int dx = 2;
-    if(t < 900) dx = -46 + (int)(48u * t / 900u); /* kommt von links ins Bild */
-    const int dy = (playing && st % 4 == 0) ? 1 : 0;
-    bool arm_down = synth_scene ? (note != MS_NO_NOTE) : any;
-    if(!playing) arm_down = false;
+    const bool keys_scene = playing && ((t / 8000u) % 2u) == 1u; /* alle 8 s: Drum-Machine <-> Keyboard */
 
-    canvas_set_font(c, FontSecondary);
-    canvas_draw_line(c, 0, 60, 127, 60); /* Boden */
-    canvas_draw_icon(c, dx, 20 + dy, arm_down ? &I_dolphin_down : &I_dolphin_up);
+    canvas_set_color(c, ColorBlack);
+    canvas_draw_box(c, 0, 0, 128, 64);
+    canvas_set_color(c, ColorWhite);
+    /* Sterne, funkeln langsam */
+    static const uint8_t stars[][2] = {{6, 4}, {20, 10}, {100, 6}, {118, 14}, {60, 1}, {86, 11}, {32, 2}};
+    for(size_t i = 0; i < COUNT_OF(stars); i++)
+        if(((t / 700u) + i) % 5u) canvas_draw_dot(c, stars[i][0], stars[i][1]);
+    draw_speaker(c, 2, hit[0]);
+    draw_speaker(c, 106, hit[0]);
 
-    const int ix = 44 + (dx - 2); /* Instrument faehrt mit herein */
-    if(!synth_scene) {
-        /* Drum-Machine: 4 Pads leuchten mit Kick, Snare, HiHat, Clap */
-        canvas_draw_rframe(c, ix, 38, 60, 20, 2);
-        for(int k = 0; k < 6; k++) canvas_draw_circle(c, ix + 6 + k * 9, 42, 1);
-        for(uint8_t k = 0; k < 4; k++) {
-            const int px = ix + 4 + k * 14;
+    /* Delfin: taucht zu Beginn hinter dem Geraet auf, nickt im Takt, schlaeft bei Stopp */
+    const int dx = 38;
+    int dy = 2;
+    if(!playing)
+        dy = 13; /* Kopf liegt auf dem Geraet */
+    else if(st % 4 == 0)
+        dy = 3;
+    if(t < 700) dy += (int)(40u - 40u * t / 700u);
+    draw_masked(c, dx, dy, &I_dph_body_m, &I_dph_body);
+    const bool blink = !playing || (t % 4000u) < 160u || (keys_scene && note != MS_NO_NOTE);
+    if(blink) { /* Augen zu: Lid als Bogen */
+        canvas_set_color(c, ColorWhite);
+        canvas_draw_box(c, dx + 28, dy + 11, 6, 7);
+        canvas_set_color(c, ColorBlack);
+        canvas_draw_line(c, dx + 29, dy + 15, dx + 32, dy + 15);
+        canvas_draw_dot(c, dx + 28, dy + 14);
+        canvas_draw_dot(c, dx + 33, dy + 14);
+    }
+
+    /* Instrument im Vordergrund */
+    const int bx = 22, by = 44;
+    canvas_set_color(c, ColorWhite);
+    canvas_draw_box(c, bx, by, 84, 20);
+    canvas_set_color(c, ColorBlack);
+    canvas_draw_frame(c, bx, by, 84, 20);
+    int arm_l = dx + 3, arm_r = dx + 26;
+    bool down_l = false, down_r = false;
+    if(!keys_scene) {
+        for(int i = 0; i < MS_STEPS; i++) { /* Lauflicht */
+            const int x = bx + 3 + i * 5;
+            if(playing && i == st)
+                canvas_draw_box(c, x, by + 3, 3, 3);
+            else
+                canvas_draw_dot(c, x + 1, by + 4);
+        }
+        for(int k = 0; k < 4; k++) {
+            const int x = bx + 5 + k * 19;
             if(hit[k])
-                canvas_draw_box(c, px, 47, 11, 8);
+                canvas_draw_box(c, x, by + 9, 14, 8);
             else
-                canvas_draw_frame(c, px, 47, 11, 8);
+                canvas_draw_frame(c, x, by + 9, 14, 8);
         }
-        canvas_draw_line(c, ix + 8, 58, ix + 8, 59);
-        canvas_draw_line(c, ix + 51, 58, ix + 51, 59);
+        down_l = hit[0] || hit[1];
+        down_r = hit[2] || hit[3];
     } else {
-        /* Synth-Keyboard: die gespielte Taste ist gedrueckt */
+        /* Keyboard: 14 weisse Tasten (2 Oktaven), gespielte Taste gedrueckt */
         static const int8_t white_of[12] = {0, -1, 1, -1, 2, 3, -1, 4, -1, 5, -1, 6};
-        static const int8_t black_after[12] = {-1, 0, -1, 1, -1, -1, 3, -1, 4, -1, 5, -1};
-        const int kx = ix, ky = 42;
-        canvas_draw_frame(c, kx, ky - 4, 64, 4); /* Gehaeuse oben */
-        for(int k = 0; k < 8; k++) {
-            const bool down = note != MS_NO_NOTE && white_of[note % 12] == k % 7 && k < 7;
-            if(down)
-                canvas_draw_box(c, kx + k * 8, ky, 8, 15);
+        int pressed_w = -1, pressed_b = -1;
+        if(note != MS_NO_NOTE) {
+            const int oct = (note / 12) % 2, n = note % 12;
+            if(white_of[n] >= 0)
+                pressed_w = oct * 7 + white_of[n];
             else
-                canvas_draw_frame(c, kx + k * 8, ky, 9, 15);
+                pressed_b = oct * 7 + white_of[n - 1];
         }
-        static const int8_t blacks[5] = {0, 1, 3, 4, 5};
-        for(int b = 0; b < 5; b++) {
-            const int bx = kx + blacks[b] * 8 + 5;
-            const bool down = note != MS_NO_NOTE && black_after[note % 12] == blacks[b];
+        const int kx = bx + 2, ky = by + 4;
+        for(int k = 0; k < 14; k++) {
+            if(k == pressed_w)
+                canvas_draw_box(c, kx + k * 6, ky, 6, 15);
+            else
+                canvas_draw_frame(c, kx + k * 6, ky, 7, 15);
+        }
+        for(int k = 0; k < 14; k++) {
+            const int m = k % 7;
+            if(m == 2 || m == 6 || k == 13) continue; /* nach E und H keine schwarze Taste */
+            const int x = kx + k * 6 + 4;
             canvas_set_color(c, ColorWhite);
-            canvas_draw_box(c, bx - 1, ky, 7, 10);
+            canvas_draw_box(c, x - 1, ky, 7, 10);
             canvas_set_color(c, ColorBlack);
-            if(down)
-                canvas_draw_frame(c, bx, ky, 5, 9);
+            if(k == pressed_b)
+                canvas_draw_frame(c, x, ky, 5, 9);
             else
-                canvas_draw_box(c, bx, ky, 5, 9);
+                canvas_draw_box(c, x, ky, 5, 9);
         }
+        if(note != MS_NO_NOTE) { /* rechte Flosse wandert zur gespielten Taste */
+            const int key = pressed_w >= 0 ? pressed_w : pressed_b;
+            arm_r = CLAMP(kx + key * 6 - 6, dx + 34, dx + 14);
+            down_r = true;
+        }
+        down_l = playing && (st % 8 == 0);
     }
+    if(playing || t < 700) {
+        draw_masked(c, arm_l, dy + (down_l ? 30 : 25), &I_dph_arm_l_m, &I_dph_arm_l);
+        draw_masked(c, arm_r, dy + (down_r ? 30 : 25), &I_dph_arm_r_m, &I_dph_arm_r);
+    }
+
+    canvas_set_color(c, ColorWhite);
+    canvas_set_font(c, FontSecondary);
     if(playing) {
-        /* Noten steigen auf */
-        for(int i = 0; i < 3; i++) {
-            const uint32_t ph = (t / 30u + (uint32_t)i * 23u) % 70u;
-            const int x = ix + 12 + i * 18 + (int)((ph / 8u) % 2u);
-            const int y = 34 - (int)(ph / 2u);
-            if(y > 4) draw_note_glyph(c, x, y);
+        /* Noten steigen aus den Lautsprechern */
+        for(int i = 0; i < 4; i++) {
+            const uint32_t ph = (t / 40u + (uint32_t)i * 17u) % 40u;
+            const int x = (i % 2 ? 110 : 6) + (int)((ph / 6u) % 2u) + (i / 2) * 7;
+            const int y = 18 - (int)ph / 2;
+            if(y > 2) draw_note_glyph(c, x, y);
         }
-        char buf[16];
-        snprintf(buf, sizeof(buf), "%u BPM", app->params.bpm);
-        canvas_draw_str_aligned(c, 127, 0, AlignRight, AlignTop, buf);
     } else {
-        /* gestoppt: der Delfin doest */
-        const uint32_t ph = (t / 400u) % 6u;
-        canvas_draw_str(c, dx + 30 + (int)ph * 2, 16 - (int)ph * 2, "z");
-        if(ph > 2) canvas_draw_str(c, dx + 36 + (int)ph, 10 - (int)ph, "Z");
+        /* Zzz */
+        const uint32_t ph = (t / 450u) % 6u;
+        canvas_draw_str(c, dx + 40 + (int)ph * 2, 18 - (int)ph * 2, "z");
+        if(ph > 2) canvas_draw_str(c, dx + 46 + (int)ph, 12 - (int)ph, "Z");
     }
+    canvas_set_color(c, ColorBlack);
 }
 
 static void draw_callback(Canvas* c, void* ctx) {
@@ -1553,6 +1619,7 @@ int32_t music_studio_app(void* p) {
     gui_add_view_port(app->gui, app->view_port, GuiLayerFullscreen);
 
     uint32_t last_poll = 0;
+    uint8_t frame_div = 0;
     while(app->running) {
         InputEvent ev;
         if(furi_message_queue_get(app->input_queue, &ev, 10) == FuriStatusOk) {
@@ -1566,7 +1633,11 @@ int32_t music_studio_app(void* p) {
             furi_mutex_acquire(app->mutex, FuriWaitForever);
             poll_shield(app);
             furi_mutex_release(app->mutex);
-            view_port_update(app->view_port);
+            /* Bildschirmschoner nur mit ca. 12 Bildern/s: spart Akku und entlastet die USB-Bildschirmuebertragung */
+            if(!app->saver_on || ++frame_div >= 4) {
+                frame_div = 0;
+                view_port_update(app->view_port);
+            }
         }
         fx_tick(app);
         if(app->kit_load >= 0) kit_load_sample(app);

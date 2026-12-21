@@ -443,7 +443,7 @@
         <tr><td>Output</td><td>Shield / Flipper speaker</td></tr>
         <tr><td>5V Pin 1</td><td>5 V for the amplifier</td></tr>
         <tr><td>Display light</td><td>always on, or auto (Flipper setting; knobs and buttons keep it on)</td></tr>
-        <tr><td>Dolphin</td><td>after 5–60 s without input a dolphin jams along; any Flipper key brings you back</td></tr>
+        <tr><td>Dolphin</td><td>after 5–60 s without input a dolphin with headphones jams on stage to your pattern (or falls asleep when stopped); any Flipper key brings you back</td></tr>
       </table>
     </div>
   </div>
@@ -523,7 +523,7 @@
     <tr><td>Sound very quiet or distorted</td><td>C5 and C4 polarity, R6/R7 swapped (47&nbsp;kΩ vs 2.2&nbsp;kΩ)? Turn RESO down.</td></tr>
     <tr><td>A button does nothing</td><td>Its 4 joints, and its pull-up resistor (PLAY = R1, REC = R2, SHIFT = R3).</td></tr>
     <tr><td>Buttons trigger by themselves (play starts/stops, REC switches on), CHAOS does nothing</td><td>Flux residue on the solder side leaking to ground. Clean it as described in step 10, let it dry, try again. Then look for tiny solder balls or whiskers between the button pads.</td></tr>
-    <tr><td>SHIFT functions appear by themselves</td><td>Joints of SW3, R3 and J1A pin 7; flux residue around SW3 (step 10). The app ignores pulses shorter than 60&nbsp;ms – if it still happens, a joint is loose.</td></tr>
+    <tr><td>SHIFT functions appear by themselves, often depending on the RELEASE knob</td><td>Leak between the SHIFT line and the RELEASE knob: look at <b>both sides</b> around the end of R3 that points to the middle of the board and the small via right next to it – solder splash, a whisker or flux residue. Clean with isopropyl alcohol. Check: Flipper removed, RELEASE fully clockwise, measure header pin 7 to pin 16: about 11&nbsp;kΩ is fine, 1–2&nbsp;kΩ means the leak is still there. Also check the joints of SW3, R3 and J1A pin 7.</td></tr>
     <tr><td>Knobs do nothing</td><td>SOUND page: Knobs = on. R9 soldered? Joints of the pot legs.</td></tr>
     <tr><td>Red REC LED never lights</td><td>LED2 turned around? R5 joints.</td></tr>
     <tr><td>CHAOS button does nothing, app says <span class="de">USART busy</span></td><td>Another tool uses the Flipper's serial port (e.g. USB-UART bridge). Close it, or switch chaos on the CHAOS page. Also check R10.</td></tr>

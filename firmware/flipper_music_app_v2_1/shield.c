@@ -39,6 +39,7 @@ struct MsShield {
     FuriHalAdcHandle* adc;
     float smooth[4];
     float full_mv[4];
+    uint16_t mv[4]; /* letzte Messung, fuer das Diagnose-Log */
     uint8_t value[4];
     bool btn_state[3];
     uint8_t btn_count[3];
@@ -114,6 +115,7 @@ bool ms_shield_poll(MsShield* s, uint8_t pots[4], MsButtons* buttons) {
     for(size_t i = 0; i < 4; i++) {
         const uint16_t raw = furi_hal_adc_read(s->adc, pot_channels[i]);
         const float mv = furi_hal_adc_convert_to_voltage(s->adc, raw);
+        s->mv[i] = (uint16_t)mv;
         if(mv * 0.985f > s->full_mv[i] && mv < 2500.0f) s->full_mv[i] = mv * 0.985f;
         float x = (mv - POT_ZERO_MV) / (s->full_mv[i] - POT_ZERO_MV);
         if(x < 0.0f) x = 0.0f;
@@ -130,10 +132,28 @@ bool ms_shield_poll(MsShield* s, uint8_t pots[4], MsButtons* buttons) {
             if(++s->btn_count[i] >= (pressed ? DEBOUNCE_PRESS : DEBOUNCE_CNT)) {
                 s->btn_state[i] = pressed;
                 s->btn_count[i] = 0;
+                /* Diagnose: Tasterwechsel mit Poti-Spannungen (RV1..RV4 in mV) */
+                FURI_LOG_I(
+                    TAG,
+                    "%s %s  Potis %u %u %u %u mV",
+                    btn_names[i],
+                    pressed ? "gedrueckt" : "los",
+                    s->mv[0],
+                    s->mv[1],
+                    s->mv[2],
+                    s->mv[3]);
             }
         } else {
             if(s->btn_count[i] && !s->btn_state[i]) /* kurzer Stoerimpuls verworfen: im Log melden (Diagnose) */
-                FURI_LOG_I(TAG, "%s: Stoerimpuls %u x 20 ms verworfen", btn_names[i], s->btn_count[i]);
+                FURI_LOG_I(
+                    TAG,
+                    "%s: Stoerimpuls %u x 20 ms verworfen  Potis %u %u %u %u mV",
+                    btn_names[i],
+                    s->btn_count[i],
+                    s->mv[0],
+                    s->mv[1],
+                    s->mv[2],
+                    s->mv[3]);
             s->btn_count[i] = 0;
         }
     }
