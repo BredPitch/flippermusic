@@ -5,7 +5,6 @@ App(
     entry_point="music_studio_app",
     targets=["f7"],
     requires=["gui", "dialogs", "storage"],
-    fap_icon_assets="images",
     stack_size=4 * 1024,
     sources=["main.c", "audio_engine.c", "shield.c", "chaos.c", "midi.c", "saver.c"],
     fap_icon="music_studio_10px.png",

@@ -171,7 +171,12 @@ Bericht: `hardware/fertigung/LEITERPLATTEN_ANBIETER.md`
 - Instrumente um 180° gedreht (Pads und Tastenvorderkanten zum Delfin, Rückwand mit LED-Pegel zum Publikum), Smiley mit Lauf-,
   Sprung- und Tanzbildern, Scheinwerfer, Sonnenbrille, Arm hoch vor dem Instrumentenwechsel. Szene in `saver.c` ausgelagert.
 - **Geprüft:** PC-Vorschau (`firmware/pruefungen/saver_vorschau/`), Build für alle drei Firmwares ohne Warnungen, `ufbt lint` ohne Befund.
-  **Offen:** Test am Gerät (Bildrate, Unterläufe während der Szene).
+  Gerät (Offiziell 1.5.1): Szene per Bildschirmmitschnitt gesehen, ca. 12 neue Bilder/s, 0 Unterläufe. Erster Entwurf brauchte 45 %
+  CPU im Anzeige-Thread, nach Umbau (Striche statt Icons, letztes Bild wiederverwenden) 15,5 %. Bei einem Mitschnitt riss einmal
+  die USB-Verbindung ab (ca. 1 min, kein Neustart); Ursache offen, bei den Wiederholungen nicht wieder aufgetreten.
+- **Befund:** Das RELEASE-Poti (RV4, PC0) springt am Testaufbau ohne Berührung um ca. 10 von 127 Stufen, die anderen drei sind ruhig.
+  Dadurch startet der Schoner verspätet. Verdacht: Lötstelle oder Kontakt an RV4 (dort auch die falschen SHIFT-Meldungen).
+- **Offen:** Momentum und Unleashed am Gerät.
 
 ---
 

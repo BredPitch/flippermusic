@@ -14,7 +14,7 @@ und `hardware/fertigung/BESTELLUNG.md` (Bestellpaket, Preise, Prüfergebnis).
 - `firmware/` – Flipper-Apps in C (Build mit ufbt)
   - `flipper_music_app_v2_1/` – **aktuell (App 2.6)**: eigene Klangerzeugung (8-Bit-PWM, 15.625 Hz), Pattern A/B,
     Seiten DRUMS/SYNTH/KIT/FX/SOUND/CHAOS, WAV-Samples, SHIFT-Potiebene, MIDI über J3. Dateien: main.c, audio_engine.c, shield.c, chaos.c, midi.c, saver.c (Bildschirmschoner),
-    music_studio.h, ms_math.h, application.fam, music_studio_10px.png, images/ (Delfin, erzeugt von tools/make_dolphin.py)
+    music_studio.h, ms_math.h, application.fam, music_studio_10px.png, saver_sprites.h (Delfin, erzeugt von tools/make_dolphin.py)
   - `klanglabor_emulator/` – App-Quellen als WebAssembly für das Klanglabor (Stand App 2.1, noch nicht auf 2.3 gebracht)
   - `flipper_music_app_v2/`, `flipper_music_app/` – ältere Stände (nur Archiv)
   - `pruefungen/` – C-Prüfprogramme (Compile-/Symbolprüfung), `saver_vorschau/` zeichnet den Bildschirmschoner am PC (GIF)

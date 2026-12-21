@@ -142,6 +142,8 @@ typedef struct {
     bool saver_on;
     uint32_t saver_t0;
     MsSaver saver;
+    bool saver_due; /* neues Bild faellig; sonst letztes Bild aus saver_buf zeigen */
+    uint8_t saver_buf[1024];
     uint32_t last_input;
     int8_t saver_eat; /* Taste, deren Rest (bis Loslassen) nach dem Aufwecken verschluckt wird */
     /* FX / KIT */
@@ -1528,6 +1530,20 @@ static void draw_chaos(Canvas* c, App* app) {
 
 /* ------------------------------------------------------------------ Bildschirmschoner (Szene: saver.c) */
 static void draw_saver(Canvas* c, App* app) {
+    /* Auch andere Ansichten (z. B. das Menue hinter der App) loesen Bilder aus. Dann nicht neu zeichnen. */
+#ifdef FW_ORIGIN_Momentum
+    uint8_t* buf =
+        NULL; /* Momentum gibt den Bildpuffer nicht fuer Apps frei: dort immer neu zeichnen */
+    const bool cache = false;
+#else
+    uint8_t* buf = canvas_get_buffer(c);
+    const bool cache = canvas_get_buffer_size(c) == sizeof(app->saver_buf);
+#endif
+    if(cache && !app->saver_due) {
+        memcpy(buf, app->saver_buf, sizeof(app->saver_buf));
+        return;
+    }
+    app->saver_due = false;
     MsSaver* s = &app->saver;
     s->t = furi_get_tick() - app->saver_t0;
     s->playing = ms_engine_is_playing(app->engine);
@@ -1540,6 +1556,7 @@ static void draw_saver(Canvas* c, App* app) {
     const uint8_t note = s->playing ? ms_step_note(pat, &app->params, s->step) : MS_NO_NOTE;
     s->note = note == MS_NO_NOTE ? -1 : (int16_t)note;
     ms_saver_draw(c, s);
+    if(cache) memcpy(app->saver_buf, buf, sizeof(app->saver_buf));
 }
 
 static void draw_callback(Canvas* c, void* ctx) {
@@ -1906,6 +1923,7 @@ int32_t music_studio_app(void* p) {
             /* Bildschirmschoner nur mit ca. 12 Bildern/s: spart Akku und entlastet die USB-Bildschirmuebertragung */
             if(!app->saver_on || ++frame_div >= 4) {
                 frame_div = 0;
+                app->saver_due = true;
                 view_port_update(app->view_port);
             }
         }
@@ -1922,6 +1940,7 @@ int32_t music_studio_app(void* p) {
         if(!app->saver_on && wait && furi_get_tick() - app->last_input >= furi_ms_to_ticks(wait)) {
             app->saver_t0 = furi_get_tick();
             memset(&app->saver, 0, sizeof(app->saver));
+            app->saver_due = true;
             app->saver_on = true;
         }
     }

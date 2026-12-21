@@ -22,10 +22,6 @@ void canvas_set_font(Canvas* c, Font f) {
     (void)c;
     (void)f;
 }
-void canvas_set_bitmap_mode(Canvas* c, bool a) {
-    (void)c;
-    (void)a;
-}
 void canvas_draw_dot(Canvas* c, int x, int y) {
     c->dots++;
     if(x >= 0 && x < 128 && y >= 0 && y < 64) c->px[y][x] = c->col;
@@ -75,10 +71,6 @@ void canvas_draw_circle(Canvas* c, int x, int y, size_t r) {
 }
 void canvas_draw_disc(Canvas* c, int x, int y, size_t r) {
     round_(c, x, y, (int)r, true);
-}
-void canvas_draw_icon(Canvas* c, int x, int y, const Icon* i) {
-    for(int k = 0; k < i->w * i->h; k++)
-        if(i->px[k] == '#') canvas_draw_dot(c, x + k % i->w, y + k / i->w);
 }
 void canvas_draw_str(Canvas* c, int x, int y, const char* s) {
     const int n = *s == 'Z' ? 5 : 3;

@@ -8,6 +8,10 @@
 >   springt auf die andere Box, tanzt und geht ab. Der nächste Durchgang kommt von der anderen Seite.
 > - Zwei Scheinwerfer schwenken und werden auf den Schlag heller. Der Delfin wiegt sich im Takt, trägt am Keyboard eine
 >   Sonnenbrille und reißt vor jedem Instrumentenwechsel den Arm hoch. Bei Stopp schlafen Delfin und Smiley.
+> - Sparsam gezeichnet: Figuren als Striche statt Icons (`saver_sprites.h`, erzeugt von `tools/make_dolphin.py`); lösen andere
+>   Ansichten Bilder aus, erscheint das letzte Bild noch einmal (nicht bei Momentum, dort fehlt Apps der Zugriff auf den Bildpuffer).
+>   Am Gerät gemessen (Offiziell 1.5.1, Wiedergabe): Anzeige-Thread 15,5 % CPU statt 45 % im ersten Entwurf, 49 % frei, 0 Unterläufe,
+>   freier Heap 44 KB. Zum Vergleich: Die normale DRUMS-Seite (50 Bilder/s) braucht 44 %.
 > - Vorschau ohne Flipper: `firmware/pruefungen/saver_vorschau/` (zeichnet `saver.c` unverändert am PC, `saver.gif`).
 
 > **Neu in 2.5 (21.12.2026):**

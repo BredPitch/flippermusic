@@ -1,9 +1,10 @@
 """Zeichnet den Pixel-Delfin fuer den Bildschirmschoner (seit App 2.3) - eigene Zeichnung im Stil der Flipper-Animationen.
-Aufruf im App-Ordner: python tools/make_dolphin.py  (braucht Pillow). Schreibt nach images/:
-  dph_body.png / dph_body_m.png   Kopf und Oberkoerper mit Kopfhoerer: Linien samt Aussenkontur (schwarz) und Maske (Flaeche)
-  dph_arm_l/_r(.png, _m.png)      Flossen-Arme mit Umriss und Maske
-  dph_up_l(.png, _m.png)          linker Arm hochgerissen (Break am Szenenende)
-In der App wird erst die Maske weiss, dann die Linien schwarz gezeichnet (Szene hat schwarzen Hintergrund)."""
+Aufruf im App-Ordner: python tools/make_dolphin.py  (braucht Pillow). Schreibt saver_sprites.h mit
+  spr_body    Kopf und Oberkoerper mit Kopfhoerer, samt schwarzer Aussenkontur
+  spr_arm_l/r Flossen-Arme
+  spr_up_l    linker Arm hochgerissen (Break am Szenenende)
+Jede Figur besteht aus waagerechten Strichen {x, y, Laenge}: erst die Flaeche weiss, dann die Linien schwarz.
+Das zeichnet der Flipper viel schneller als Icons (die laufen Pixel fuer Pixel)."""
 import os
 from PIL import Image, ImageDraw
 import math
@@ -64,23 +65,45 @@ cup_in={(x,y) for (x,y) in cup if ((x-8.7)/2.6)**2+((y-18)/4.4)**2<=1}
 P((26,33),(29,37),(30,42),(29,46))
 body|=cup
 img_lines=(lines|band|(cup-cup_in)|{(9,17),(9,18),(9,19)})-hl
-OUT=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','images')
-os.makedirs(OUT,exist_ok=True)
-def save(pxset,w,h,name):
-    name=os.path.join(OUT,name)
-    im=Image.new('1',(w,h),1)
-    for (x,y) in pxset:
-        if 0<=x<w and 0<=y<h: im.putpixel((x,y),0)
-    im.save(name)
-save(shift(body),W+2,H+2,'dph_body_m.png'); save(shift(img_lines|ring(body)),W+2,H+2,'dph_body.png')
+out=[]
+def runs(px):
+    r=[]
+    for y in sorted({y for _,y in px}):
+        xs=sorted(x for x,q in px if q==y); i=0
+        while i<len(xs):
+            j=i
+            while j+1<len(xs) and xs[j+1]==xs[j]+1: j+=1
+            r.append((xs[i],y,j-i+1)); i=j+1
+    return r
+def save(mask,lines,name):
+    n=[]
+    for part,px in (('fill',mask),('line',lines)):
+        r=runs({(x,y) for x,y in px if x>=0 and y>=0}); n.append(len(r))
+        out.append('static const uint8_t %s_%s[][3] = {%s};'%(name,part,', '.join('{%d, %d, %d}'%q for q in r)))
+    out.append('static const Sprite %s = {%s_fill, %s_line, %d, %d};\n'%(name,name,name,*n))
+def clip(px,w,h): return {(x,y) for x,y in px if 0<=x<w and 0<=y<h}
+save(clip(shift(body),W+2,H+2),clip(shift(img_lines|ring(body)),W+2,H+2),'spr_body')
 # --- Flossen-Arme (mit Umriss), Schulter oben links im Sprite
 def arm(ang,name,mirror=False):
     a=blank(20,20); ell(a,10,9.5,4.3,9.2,22); ell(a,7,16,3.2,3.0)
     px=to_px(down(a))
     if ang>0: px={(19-x,y) for x,y in px}
     if mirror: px={(19-x,y) for x,y in px}
-    save(px,20,20,name+'_m.png'); save(edge(px),20,20,name+'.png')
-arm(-1,'dph_arm_l'); arm(1,'dph_arm_r')
+    save(px,edge(px),name)
+arm(-1,'spr_arm_l'); arm(1,'spr_arm_r')
 # --- Arm hoch: Schulter unten rechts, Spitze oben links
 a=blank(20,20); ell(a,9.5,10,4.0,10.2,-38); ell(a,14.5,16,3.4,3.2)
-px=to_px(down(a)); save(shift(px),22,22,'dph_up_l_m.png'); save(shift(ring(px)),22,22,'dph_up_l.png')
+px=to_px(down(a)); save(shift(px),shift(ring(px)),'spr_up_l')
+OUT=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','saver_sprites.h')
+with open(OUT,'w',encoding='utf-8',newline='\n') as f:
+    f.write("""/* Erzeugt von tools/make_dolphin.py - nicht von Hand aendern */
+#pragma once
+#include <stdint.h>
+
+typedef struct {
+    const uint8_t (*fill)[3]; /* Striche x, y, Laenge: weisse Flaeche */
+    const uint8_t (*line)[3]; /* schwarze Linien darueber */
+    uint16_t n_fill, n_line;
+} Sprite;
+
+""" + '\n'.join(out))

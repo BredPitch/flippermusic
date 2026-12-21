@@ -8,7 +8,7 @@
  * Nur Ganzzahlen und wenige Zeichenbefehle, ca. 12 Bilder/s (siehe main.c).
  */
 #include "saver.h"
-#include "music_studio_icons.h"
+#include "saver_sprites.h"
 
 #include <stddef.h>
 
@@ -27,14 +27,13 @@ static int tri(uint32_t t, uint32_t period, int amp) {
     return ph < 2 * amp ? ph - amp : 3 * amp - ph;
 }
 
-/* erst Maske weiss, dann Linien schwarz; leere Pixel bleiben durchsichtig */
-static void draw_masked(Canvas* c, int x, int y, const Icon* mask, const Icon* lines) {
-    canvas_set_bitmap_mode(c, true);
+static void draw_sprite(Canvas* c, int x, int y, const Sprite* s) {
     canvas_set_color(c, ColorWhite);
-    canvas_draw_icon(c, x, y, mask);
+    for(uint32_t i = 0; i < s->n_fill; i++)
+        canvas_draw_box(c, x + s->fill[i][0], y + s->fill[i][1], s->fill[i][2], 1);
     canvas_set_color(c, ColorBlack);
-    canvas_draw_icon(c, x, y, lines);
-    canvas_set_bitmap_mode(c, false);
+    for(uint32_t i = 0; i < s->n_line; i++)
+        canvas_draw_box(c, x + s->line[i][0], y + s->line[i][1], s->line[i][2], 1);
 }
 
 static void draw_note_glyph(Canvas* c, int x, int y) {
@@ -315,9 +314,9 @@ void ms_saver_draw(Canvas* c, MsSaver* s) {
     if(t < 700) dy += (int)(40u - 40u * t / 700u);
     if(brk) { /* Arm hoch, pumpt auf den Schlag */
         const int uy = dy + 11 + (beat_age < 170 ? 4 : 0);
-        draw_masked(c, dx - 12, uy - 1, &I_dph_up_l_m, &I_dph_up_l);
+        draw_sprite(c, dx - 12, uy - 1, &spr_up_l);
     }
-    draw_masked(c, dx - 1, dy - 1, &I_dph_body_m, &I_dph_body);
+    draw_sprite(c, dx - 1, dy - 1, &spr_body);
     if(keys_scene) { /* Sonnenbrille */
         canvas_draw_box(c, dx + 26, dy + 11, 10, 5);
         canvas_draw_line(c, dx + 27, dy + 16, dx + 34, dy + 16);
@@ -365,8 +364,8 @@ void ms_saver_draw(Canvas* c, MsSaver* s) {
     }
     draw_panel(c, s);
     if(s->playing || t < 700) {
-        if(!brk) draw_masked(c, arm_l, dy + (down_l ? 27 : 23), &I_dph_arm_l_m, &I_dph_arm_l);
-        draw_masked(c, arm_r, dy + (down_r ? 27 : 23), &I_dph_arm_r_m, &I_dph_arm_r);
+        if(!brk) draw_sprite(c, arm_l, dy + (down_l ? 27 : 23), &spr_arm_l);
+        draw_sprite(c, arm_r, dy + (down_r ? 27 : 23), &spr_arm_r);
     }
 
     canvas_set_color(c, ColorWhite);

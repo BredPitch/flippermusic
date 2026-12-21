@@ -1,15 +1,9 @@
 """Baut die PC-Vorschau des Bildschirmschoners: uv run --with pillow python vorschau.py [Zielordner]
 Schreibt saver.gif (laeuft), saver_stop.gif (Stopp) und saver_bogen.png (Einzelbilder) in den Zielordner."""
-import glob, os, subprocess, sys
+import os, subprocess, sys
 from PIL import Image
 here = os.path.dirname(os.path.abspath(__file__)); out = sys.argv[1] if len(sys.argv) > 1 else here
 os.chdir(here)
-with open('music_studio_icons.h', 'w', newline='\n') as f:  # Ersatz fuer die von ufbt erzeugte Datei
-    f.write('#pragma once\n#include <gui/canvas.h>\n')
-    for p in sorted(glob.glob('../../flipper_music_app_v2_1/images/*.png')):
-        im = Image.open(p).convert('1'); w, h = im.size
-        px = ''.join('.' if im.getpixel((x, y)) else '#' for y in range(h) for x in range(w))
-        f.write(f'static const Icon I_{os.path.basename(p)[:-4]} = {{{w}, {h}, "{px}"}};\n')
 exe = os.path.join(out, 'vorschau.exe')
 subprocess.run(['uvx', '--from', 'ziglang', 'python', '-m', 'ziglang', 'cc', '-O2', '-Wall', '-I.', 'vorschau.c', '-o', exe], check=True)
 def frames(play, ms):
