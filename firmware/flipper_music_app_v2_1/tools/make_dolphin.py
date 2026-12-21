@@ -1,7 +1,8 @@
-"""Zeichnet den Pixel-Delfin fuer den Bildschirmschoner (App 2.3) - eigene Zeichnung im Stil der Flipper-Animationen.
+"""Zeichnet den Pixel-Delfin fuer den Bildschirmschoner (seit App 2.3) - eigene Zeichnung im Stil der Flipper-Animationen.
 Aufruf im App-Ordner: python tools/make_dolphin.py  (braucht Pillow). Schreibt nach images/:
-  dph_body.png / dph_body_m.png   Kopf und Oberkoerper mit Kopfhoerer: Linien (schwarz) und Maske (Flaeche)
+  dph_body.png / dph_body_m.png   Kopf und Oberkoerper mit Kopfhoerer: Linien samt Aussenkontur (schwarz) und Maske (Flaeche)
   dph_arm_l/_r(.png, _m.png)      Flossen-Arme mit Umriss und Maske
+  dph_up_l(.png, _m.png)          linker Arm hochgerissen (Break am Szenenende)
 In der App wird erst die Maske weiss, dann die Linien schwarz gezeichnet (Szene hat schwarzen Hintergrund)."""
 import os
 from PIL import Image, ImageDraw
@@ -23,6 +24,9 @@ def to_px(m):  # 0/1 image -> set of pixels
 def edge(px):
     return {(x,y) for (x,y) in px if not all(q in px for q in ((x-1,y),(x+1,y),(x,y-1),(x,y+1)))}
 
+def ring(px):  # schwarze Kontur aussen herum, trennt die Figur von Licht und Smiley dahinter
+    return {(x+i,y+j) for x,y in px for i,j in ((1,0),(-1,0),(0,1),(0,-1))}-px
+def shift(px): return {(x+1,y+1) for x,y in px}  # 1 Pixel Rand fuer die Kontur
 W,H=56,46
 # --- Koerper-Silhouette
 sil=blank(W,H)
@@ -68,7 +72,7 @@ def save(pxset,w,h,name):
     for (x,y) in pxset:
         if 0<=x<w and 0<=y<h: im.putpixel((x,y),0)
     im.save(name)
-save(body,W,H,'dph_body_m.png'); save(img_lines,W,H,'dph_body.png')
+save(shift(body),W+2,H+2,'dph_body_m.png'); save(shift(img_lines|ring(body)),W+2,H+2,'dph_body.png')
 # --- Flossen-Arme (mit Umriss), Schulter oben links im Sprite
 def arm(ang,name,mirror=False):
     a=blank(20,20); ell(a,10,9.5,4.3,9.2,22); ell(a,7,16,3.2,3.0)
@@ -77,3 +81,6 @@ def arm(ang,name,mirror=False):
     if mirror: px={(19-x,y) for x,y in px}
     save(px,20,20,name+'_m.png'); save(edge(px),20,20,name+'.png')
 arm(-1,'dph_arm_l'); arm(1,'dph_arm_r')
+# --- Arm hoch: Schulter unten rechts, Spitze oben links
+a=blank(20,20); ell(a,9.5,10,4.0,10.2,-38); ell(a,14.5,16,3.4,3.2)
+px=to_px(down(a)); save(shift(px),22,22,'dph_up_l_m.png'); save(shift(ring(px)),22,22,'dph_up_l.png')

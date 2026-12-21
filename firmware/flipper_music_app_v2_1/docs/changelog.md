@@ -1,3 +1,6 @@
+v2.6:
+Livelier screensaver: a dancing acid smiley, moving stage lights, a level meter, and the dolphin now plays its instruments the right way round
+
 v2.5:
 Patterns and settings are saved when you leave the app, record from the SOUND menu, incoming MIDI notes are recorded, pad mode turns the shield buttons into drum and note pads
 

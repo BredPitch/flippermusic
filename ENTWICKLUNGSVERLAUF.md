@@ -166,6 +166,13 @@ Bericht: `hardware/fertigung/LEITERPLATTEN_ANBIETER.md`
 - **Geprüft:** PC-Test `miditest.c` Teil 4 (Snare früh in Schritt 5 → Schritt 5, Note spät in Schritt 6 → Schritt 7, sonst nichts
   verändert; Live-Clap Note-On/-Off). Gerät: Sitzung gespeichert (458 Byte) und nach Neustart geladen (130 BPM), freier Heap mit App 51 KB.
 
+### 2.13 Bildschirmschoner überarbeitet (21.12.2026, App 2.6)
+- **Rückmeldung des Nutzers:** Szene noch zu einfach, Instrumente liegen falsch herum zum Delfin, Wunsch nach einem laufenden Acid-Smiley.
+- Instrumente um 180° gedreht (Pads und Tastenvorderkanten zum Delfin, Rückwand mit LED-Pegel zum Publikum), Smiley mit Lauf-,
+  Sprung- und Tanzbildern, Scheinwerfer, Sonnenbrille, Arm hoch vor dem Instrumentenwechsel. Szene in `saver.c` ausgelagert.
+- **Geprüft:** PC-Vorschau (`firmware/pruefungen/saver_vorschau/`), Build für alle drei Firmwares ohne Warnungen, `ufbt lint` ohne Befund.
+  **Offen:** Test am Gerät (Bildrate, Unterläufe während der Szene).
+
 ---
 
 ## 3. Aktueller Stand (was gilt)
@@ -175,7 +182,7 @@ Bericht: `hardware/fertigung/LEITERPLATTEN_ANBIETER.md`
 | Platine | **Rev 2.5**, 70 × 56 mm | `hardware/music_shield_v2_5/` |
 | Zubehör | **Theremin-Add-on Rev 1.0**, 70 × 38 mm | `hardware/theremin_addon/` |
 | Fertigungsdaten | `music_shield_rev2_5_gerber.zip`, `theremin_addon_rev1_0_gerber.zip` | `hardware/fertigung/` |
-| App | **Music Studio 2.5** (DRUMS, SYNTH, KIT, FX, SOUND, CHAOS, MIDI über J3, Pad-Modus, Sitzung speichern) | `firmware/flipper_music_app_v2_1/` |
+| App | **Music Studio 2.6** (DRUMS, SYNTH, KIT, FX, SOUND, CHAOS, MIDI über J3, Pad-Modus, Sitzung speichern) | `firmware/flipper_music_app_v2_1/` |
 | MIDI-Kabel | Bauteile im Kabel, steckt auf J3 | `hardware/midi_kabel/` |
 | Emulator | Klanglabor (App 2.1 als WebAssembly) | `hardware/web/klanglabor.html` |
 | Archiv | Rev 1.x, 2.2, 2.3, 2.4, CHAOS-/THEREMIN-Vorschläge, App 1 und 2.0 | übrige Ordner |

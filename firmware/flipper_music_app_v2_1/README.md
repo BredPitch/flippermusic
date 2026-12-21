@@ -1,4 +1,14 @@
-# Music Studio 2.5 für Flipper Zero (mit Chaos-Modus und MIDI)
+# Music Studio 2.6 für Flipper Zero (mit Chaos-Modus und MIDI)
+
+> **Neu in 2.6 (21.12.2026): Bildschirmschoner mit mehr Leben** (eigene Datei `saver.c`)
+> - **Instrumente richtig herum:** Der Delfin steht hinter dem Pult, also zeigen Pads und Tastenvorderkanten zu ihm. Aus
+>   unserer Sicht liegen Kick und tiefe Töne rechts, und das Lauflicht läuft von rechts nach links. Vorne sieht man die
+>   Rückwand des Geräts mit LED-Pegel (Ausschlag bei Kick, Snare, Clap).
+> - **Acid-Smiley** läuft durch die Szene: tanzt auf der einen Box, springt auf die Bühne, geht hinter dem Delfin durch,
+>   springt auf die andere Box, tanzt und geht ab. Der nächste Durchgang kommt von der anderen Seite.
+> - Zwei Scheinwerfer schwenken und werden auf den Schlag heller. Der Delfin wiegt sich im Takt, trägt am Keyboard eine
+>   Sonnenbrille und reißt vor jedem Instrumentenwechsel den Arm hoch. Bei Stopp schlafen Delfin und Smiley.
+> - Vorschau ohne Flipper: `firmware/pruefungen/saver_vorschau/` (zeichnet `saver.c` unverändert am PC, `saver.gif`).
 
 > **Neu in 2.5 (21.12.2026):**
 > - **Sitzung wird gespeichert:** Beim Beenden schreibt die App Pattern A/B und die Einstellungen (Klang, KIT, FX, Tempo,
@@ -80,9 +90,9 @@ Vorher startete sie immer mit *Ausgabe: Shield* und blieb ohne Shield stumm (Bef
 
 | Firmware | Datei | API |
 |---|---|---|
-| Offiziell 1.5.1 | `music_studio_v2_3_official_fw1.5.1_api88.fap` | 88.2 |
-| Momentum mntm-012 | `music_studio_v2_3_momentum_mntm-012_api87.fap` | 87.1 |
-| Unleashed unlshd-097 | `music_studio_v2_3_unleashed_unlshd-097_api88.fap` | 88.30 |
+| Offiziell 1.5.1 | `music_studio_v2_6_official_fw1.5.1_api88.fap` | 88.2 |
+| Momentum mntm-012 | `music_studio_v2_6_momentum_mntm-012_api87.fap` | 87.1 |
+| Unleashed unlshd-097 | `music_studio_v2_6_unleashed_unlshd-097_api88.fap` | 88.30 |
 
 Die Datei kommt auf die SD-Karte nach `apps/Media/`, zum Beispiel mit qFlipper oder der Flipper-App fürs Handy.
 Nach einem Firmware-Update muss die App eventuell neu gebaut werden, sonst meldet der Flipper eine API-Abweichung.
