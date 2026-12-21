@@ -140,6 +140,23 @@ Bericht: `hardware/fertigung/LEITERPLATTEN_ANBIETER.md`
 - **`hardware/fertigung/BESTELLUNG.md`** enthält: hochzuladende Dateien, Bestelloptionen, Preise, Prüfungen vor dem Bezahlen, Prüfergebnis, Korrekturen und offene Punkte.
 - **Empfehlung für den ersten Prototyp:** AISLER.
 
+### 2.11 MIDI über J3 im Kabel (21.12.2026, App 2.4)
+- **Wunsch:** Flipper per MIDI synchronisieren (Master oder Slave), Noten spielen, Pattern umschalten, in ein bestehendes DIN-MIDI-Setup einbinden.
+- **USB-MIDI verworfen:** Der Flipper ist nur USB-Gerät, kein Host. Ein USB-MIDI-Kabel bräuchte einen Host, also eine teure Host-Box. Direkt am USB-A-Host eines Ableton Move ginge es, aber dort steckt schon das USB-MIDI-Kabel des Nutzers.
+- **Entscheidung (Nutzer):** keine Zusatzplatine. Die Bauteile sitzen im Kabel: `hardware/midi_kabel/MIDI_KABEL.md`.
+  - OUT: PB6 (USART TX, Open-Drain) mit 10 Ω, 3V3 mit 33 Ω (0,5 W). Werte aus MIDI-Spezifikation CA-033 für 3,3 V.
+  - IN: H11L1 mit 220 Ω, 1N4148, 1 kΩ Pull-up, 100 nF, an PA14.
+- **App 2.4:**
+  - Neue Datei `midi.c`.
+  - Der Audio-Interrupt sendet die Bytes, wenn der zugehörige Ton hörbar wird.
+  - Empfang per Software-UART (Flanken-Interrupt plus DWT-Zyklenzähler), weil PB7 der CHAOS-Taster ist.
+  - Folgen der externen Clock: Tempo wird geglättet, die Phase alle 2 Schritte nachgeregelt.
+  - SOUND-Seite: *MIDI (J3)*, *MIDI clock* (send/follow), *MIDI channel*.
+- **Geprüft:**
+  - PC-Test `firmware/pruefungen/hosttest_v2_1/miditest.c`: Master-Clock auf 0,03 ms genau; beim Folgen höchstens 0,35 ms Abweichung.
+  - Gerät: MIDI an plus Abspielen ohne Aussetzer.
+  - **Offen:** Datenübertragung über Kabel bzw. eine Brücke von J3 Pin 5 nach Pin 3, ein gebautes Kabel, Test am Ableton Move.
+
 ---
 
 ## 3. Aktueller Stand (was gilt)
@@ -149,7 +166,8 @@ Bericht: `hardware/fertigung/LEITERPLATTEN_ANBIETER.md`
 | Platine | **Rev 2.5**, 70 × 56 mm | `hardware/music_shield_v2_5/` |
 | Zubehör | **Theremin-Add-on Rev 1.0**, 70 × 38 mm | `hardware/theremin_addon/` |
 | Fertigungsdaten | `music_shield_rev2_5_gerber.zip`, `theremin_addon_rev1_0_gerber.zip` | `hardware/fertigung/` |
-| App | **Music Studio 2.1** (DRUMS, SYNTH, SOUND, CHAOS) | `firmware/flipper_music_app_v2_1/` |
+| App | **Music Studio 2.4** (DRUMS, SYNTH, KIT, FX, SOUND, CHAOS, MIDI über J3) | `firmware/flipper_music_app_v2_1/` |
+| MIDI-Kabel | Bauteile im Kabel, steckt auf J3 | `hardware/midi_kabel/` |
 | Emulator | Klanglabor (App 2.1 als WebAssembly) | `hardware/web/klanglabor.html` |
 | Archiv | Rev 1.x, 2.2, 2.3, 2.4, CHAOS-/THEREMIN-Vorschläge, App 1 und 2.0 | übrige Ordner |
 

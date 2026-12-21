@@ -1,4 +1,11 @@
-# Music Studio 2.3 für Flipper Zero (mit Chaos-Modus)
+# Music Studio 2.4 für Flipper Zero (mit Chaos-Modus und MIDI)
+
+> **Neu in 2.4 (21.12.2026): MIDI über J3** mit einem Kabel, in dem die Bauteile stecken; Bauanleitung in
+> `hardware/midi_kabel/MIDI_KABEL.md`. MIDI OUT an J3 Pin 5 (PB6, USART 31.250 Baud), MIDI IN an J3 Pin 3 (PA14, Software-UART).
+> SOUND → *MIDI (J3)* on/off, *MIDI clock* send (Flipper ist Master: Clock, Start/Stop, Noten) / follow (folgt einer
+> fremden Clock, Kopfzeile zeigt EXT), *MIDI channel* 1–16 für den Synth, Drums immer Kanal 10 (36/38/42/39).
+> Empfang: Noten, Program Change 1/2/3 = Pattern A/B/A+B, CC 74/71/73/72/7 = Filter/Resonance/Attack/Release/Volume.
+> Neue Datei `midi.c`; Test am PC: `firmware/pruefungen/hosttest_v2_1/miditest.c`. Am Gerät nur ohne Kabel geprüft.
 
 > **Flipper-App-Katalog (21.12.2026):** Lizenz MIT (`LICENSE`). Katalogtexte auf Englisch in `docs/description.md`
 > und `docs/changelog.md` (nur erlaubtes Markdown: Überschrift 1/2, fett, kursiv, Listen, Links), Bilder in `screenshots/`

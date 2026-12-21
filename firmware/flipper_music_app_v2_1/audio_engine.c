@@ -32,6 +32,12 @@
 #define KEY_SEQ   2
 #define KEY_CHAOS 3 /* Ton eines erkannten IR-/Funksignals */
 #define KEY_PREV  4 /* Vorhoeren einer Schritt-Note */
+#define KEY_MIDI  0x80u /* Noten von MIDI IN: Taste = 0x80 | Note (je Note eine eigene Stimme) */
+
+/* MIDI */
+#define MIDI_DRUM_CH 9u /* Kanal 10 */
+#define MIDI_VEL     100u
+#define EXT_GAIN     0.6f /* Phasenkorrektur je Vergleich (alle 2 Schritte) */
 
 /* Chaos-Signalerkennung */
 #define IR_RING 64u /* IR-Flanken vom Interrupt zum Render-Thread */
@@ -195,6 +201,26 @@ struct MsEngine {
     float dly_lp; /* Tiefpass in der Rueckkopplung (analoger Charakter) */
     uint8_t crush_cnt;
     float crush_hold;
+
+    /* MIDI (App 2.4) */
+    MsMidi* midi;
+    uint32_t blk_pos; /* Sample-Index (Zeitachse des Ringpuffers) des ersten Samples im Block */
+    uint32_t pos; /* Sample-Index des gerade berechneten Samples */
+    uint32_t clk_phase; /* Master-Clock: Phase in 1/6 Samples, 6 Clocks je Sechzehntel */
+    bool midi_start; /* beim naechsten Schritt 0 "Start" senden */
+    uint8_t drum_out; /* Bit je Drum-Spur: Note-Off steht noch aus */
+    uint8_t seq_out; /* gesendete Sequencer-Note des Synths, MS_NO_NOTE = keine */
+    uint8_t live_out; /* gesendete Live-Note */
+    uint8_t in_rs, in_n, in_d[2]; /* Empfang: Status (Running Status), Datenbytes */
+    bool in_sysex;
+    uint16_t spp; /* Song Position Pointer (Sechzehntel) */
+    float ext_t; /* Clock-Abstand in Samples (geglaettet), 0 = unbekannt */
+    uint32_t ext_prev; /* Sample-Index der letzten Clock */
+    bool ext_wait; /* Start/Continue empfangen, Schritt beginnt mit der naechsten Clock */
+    bool ext_run; /* laeuft im Takt der externen Clock */
+    uint32_t ext_n; /* Clocks seit dem Start */
+    uint32_t step_abs; /* Schritte seit dem Start */
+    uint32_t step_pos[8]; /* Sample-Index der letzten Schrittanfaenge */
 };
 
 static inline float noise_next(MsEngine* e) {
@@ -515,6 +541,48 @@ static void chaos_mutate(MsEngine* e) {
     }
 }
 
+/* ------------------------------------------------------------------ MIDI OUT */
+static void midi_out(MsEngine* e, uint8_t a, uint8_t b, uint8_t c, size_t n) {
+    if(!e->midi) return;
+    const uint8_t m[3] = {a, b, c};
+    ms_midi_send(e->midi, e->pos, m, n);
+}
+
+static void midi_note(MsEngine* e, uint8_t ch, uint8_t note, bool on) {
+    midi_out(e, (uint8_t)((on ? 0x90u : 0x80u) | ch), note, on ? MIDI_VEL : 0, 3);
+}
+
+static void midi_seq_off(MsEngine* e) {
+    if(e->seq_out != MS_NO_NOTE) midi_note(e, e->p->midi_ch & 15u, e->seq_out, false);
+    e->seq_out = MS_NO_NOTE;
+}
+
+static void midi_drums_off(MsEngine* e) {
+    static const uint8_t dn[4] = {36, 38, 42, 39};
+    for(uint8_t t = 0; t < 4; t++)
+        if(e->drum_out & (1u << t)) midi_note(e, MIDI_DRUM_CH, dn[t], false);
+    e->drum_out = 0;
+}
+
+static void seq_stop(MsEngine* e) {
+    e->playing = false;
+    e->step = -1;
+    e->ext_run = false;
+    e->ext_wait = false;
+    synth_note_off(e, KEY_SEQ);
+    midi_seq_off(e);
+    midi_drums_off(e);
+}
+
+static void seq_start(MsEngine* e, int8_t first_step) {
+    e->step_len = step_samples(e->p->bpm);
+    e->step = (int8_t)(first_step - 1);
+    e->ab_next = 0; /* A+B beginnt mit A */
+    e->countdown = 0;
+    e->step_abs = UINT32_MAX; /* erster Schritt = 0 (gerade, liegt auf dem Clock-Raster) */
+    e->playing = true;
+}
+
 static void seq_do_step(MsEngine* e) {
     const int8_t s = e->step;
     static const DrumType map[4] = {DrumKick, DrumSnare, DrumHat, DrumClap};
@@ -529,36 +597,208 @@ static void seq_do_step(MsEngine* e) {
         e->p->pat_playing = cur & 1u;
     }
     if(s == 0 && e->p->chaos_on && e->p->chaos_random) chaos_mutate(e);
+    static const uint8_t dn[4] = {36, 38, 42, 39}; /* GM-Drums: Kick, Snare, HiHat, Clap */
+    midi_drums_off(e);
     for(size_t t = 0; t < 4; t++) {
-        if(ms_step_on(e->pat, e->p, t, s)) drum_trigger(e, map[t], 1.0f);
+        if(ms_step_on(e->pat, e->p, t, s)) {
+            drum_trigger(e, map[t], 1.0f);
+            midi_note(e, MIDI_DRUM_CH, dn[t], true);
+            e->drum_out |= (uint8_t)(1u << t);
+        }
     }
     const uint8_t note = ms_step_note(e->pat, e->p, s);
     if(note != MS_NO_NOTE) {
         synth_note_on(e, note, KEY_SEQ, false, false);
         e->seq_gate = (e->step_len * 4u) / 5u; /* Note klingt 80 % des Schritts */
+        midi_seq_off(e);
+        midi_note(e, e->p->midi_ch & 15u, note, true);
+        e->seq_out = note;
+    }
+}
+
+/* ------------------------------------------------------------------ MIDI IN */
+/* Externe Clock: Schritt k (seit dem Start, gerade Zahl) gehoert hoerbar auf den Sample-Index pos.
+ * Abweichung des eigenen Schrittanfangs teilweise ausgleichen, indem der laufende Schritt kuerzer/laenger wird. */
+static void ext_align(MsEngine* e, uint32_t k, uint32_t pos) {
+    if(!e->playing) return;
+    if(k > e->step_abs) { /* eigener Sequencer liegt zurueck: naechsten Schritt sofort */
+        e->countdown = 1;
+        return;
+    }
+    if(e->step_abs - k >= 8u) return;
+    const int32_t err = (int32_t)(e->step_pos[k & 7u] - pos); /* > 0: zu spaet */
+    int32_t corr = (int32_t)((float)err * EXT_GAIN);
+    const int32_t lim = (int32_t)e->step_len / 3;
+    if(corr > lim) corr = lim;
+    if(corr < -lim) corr = -lim;
+    int32_t cd = (int32_t)e->countdown - corr;
+    if(cd < 1) cd = 1;
+    e->countdown = (uint32_t)cd;
+}
+
+static void midi_realtime(MsEngine* e, uint8_t b, uint32_t pos) {
+    MsParams* p = e->p;
+    if(p->midi_sync != MsSyncFollow) return;
+    switch(b) {
+    case 0xF8: { /* Clock */
+        const uint32_t dt = pos - e->ext_prev;
+        if(p->midi_clock_in && dt >= 20u && dt <= 4000u) {
+            const float d = (float)dt;
+            if(e->ext_t <= 0.0f || d > e->ext_t * 1.12f || d < e->ext_t * 0.89f)
+                e->ext_t = d; /* Tempowechsel: sofort uebernehmen */
+            else
+                e->ext_t += (d - e->ext_t) * 0.08f;
+        }
+        e->ext_prev = pos;
+        p->midi_clock_in = true;
+        if(e->ext_wait) {
+            e->ext_wait = false;
+            e->ext_run = true;
+            e->ext_n = 0;
+            seq_start(e, (int8_t)(e->spp % MS_STEPS));
+            if(e->ext_t > 0.0f) e->step_len = (uint32_t)(e->ext_t * 6.0f);
+            e->step_pos[0] = e->blk_pos; /* Schritt 0 beginnt mit diesem Block */
+            e->step = (int8_t)(e->spp % MS_STEPS);
+            seq_do_step(e);
+            e->countdown = e->step_len;
+            e->step_abs = 0;
+            ext_align(e, 0, pos);
+        } else if(e->ext_run) {
+            e->ext_n++;
+            if(e->ext_n % 12u == 0u) ext_align(e, e->ext_n / 6u, pos);
+        }
+        break;
+    }
+    case 0xFA: /* Start */
+        seq_stop(e);
+        e->spp = 0;
+        e->ext_wait = true;
+        break;
+    case 0xFB: /* Continue */
+        seq_stop(e);
+        e->ext_wait = true;
+        break;
+    case 0xFC: /* Stop */
+        seq_stop(e);
+        break;
+    default:
+        break;
+    }
+}
+
+static void midi_message(MsEngine* e, uint8_t st, uint8_t d0, uint8_t d1) {
+    MsParams* p = e->p;
+    const uint8_t ch = st & 0x0Fu, type = st & 0xF0u;
+    if(st == 0xF2u) {
+        e->spp = (uint16_t)(d0 | (d1 << 7));
+        return;
+    }
+    if(type == 0x90u && d1 > 0u) {
+        if(ch == (p->midi_ch & 15u)) synth_note_on(e, d0, (uint8_t)(KEY_MIDI | d0), false, false);
+        if(ch == MIDI_DRUM_CH) {
+            DrumType t;
+            if(d0 == 35u || d0 == 36u)
+                t = DrumKick;
+            else if(d0 == 37u || d0 == 38u || d0 == 40u)
+                t = DrumSnare;
+            else if(d0 == 42u || d0 == 44u || d0 == 46u)
+                t = DrumHat;
+            else if(d0 == 39u)
+                t = DrumClap;
+            else
+                return;
+            drum_trigger(e, t, 0.3f + 0.7f * (float)d1 / 127.0f);
+        }
+        return;
+    }
+    if(ch != (p->midi_ch & 15u)) return;
+    if(type == 0x80u || type == 0x90u) {
+        synth_note_off(e, (uint8_t)(KEY_MIDI | d0));
+    } else if(type == 0xB0u) {
+        switch(d0) {
+        case 7:
+            p->volume = d1;
+            break;
+        case 71:
+            p->resonance = d1;
+            break;
+        case 72:
+            p->release = d1;
+            break;
+        case 73:
+            p->attack = d1;
+            break;
+        case 74:
+            p->filter = d1;
+            break;
+        case 120: /* All Sound Off */
+        case 123: /* All Notes Off */
+            for(size_t i = 0; i < MS_SYNTH_VOICES; i++)
+                if(e->syn[i].key & KEY_MIDI) synth_note_off(e, e->syn[i].key);
+            break;
+        default:
+            break;
+        }
+    } else if(type == 0xC0u) {
+        if(d0 < MsPatModes) p->pat_mode = d0; /* Program 1/2/3 = Pattern A / B / A+B */
+    }
+}
+
+static void midi_input(MsEngine* e) {
+    uint8_t b;
+    uint32_t pos;
+    while(ms_midi_receive(e->midi, &b, &pos)) {
+        if(b >= 0xF8u) {
+            midi_realtime(e, b, pos);
+            continue;
+        }
+        if(b & 0x80u) {
+            e->in_sysex = (b == 0xF0u);
+            e->in_n = 0;
+            /* F0..F7 ausser Song Position haben hier keine Bedeutung */
+            e->in_rs = (b < 0xF0u || b == 0xF2u) ? b : 0;
+            continue;
+        }
+        if(e->in_sysex || !e->in_rs) continue;
+        e->in_d[e->in_n++] = b;
+        const uint8_t type = e->in_rs & 0xF0u;
+        const uint8_t need = (type == 0xC0u || type == 0xD0u) ? 1u : 2u;
+        if(e->in_n < need) continue;
+        e->in_n = 0;
+        midi_message(e, e->in_rs, e->in_d[0], e->in_d[1]);
+        if(e->in_rs >= 0xF0u) e->in_rs = 0; /* kein Running Status fuer Systemmeldungen */
+    }
+    /* Clock bleibt aus: nach 0,5 s wieder eigenes Tempo */
+    if(e->p->midi_clock_in && e->blk_pos - e->ext_prev > MS_SAMPLE_RATE / 2u) {
+        e->p->midi_clock_in = false;
+        e->ext_run = false;
     }
 }
 
 /* ------------------------------------------------------------------ Render */
 static void handle_events(MsEngine* e) {
     MsEvent ev;
+    e->pos = e->blk_pos;
+    if(e->midi) midi_input(e);
     while(furi_message_queue_get(e->queue, &ev, 0) == FuriStatusOk) {
         switch(ev.type) {
         case MsEvNoteOn:
             synth_note_on(e, ev.a, KEY_LIVE, ev.b != 0, false);
+            if(e->live_out != MS_NO_NOTE) midi_note(e, e->p->midi_ch & 15u, e->live_out, false);
+            midi_note(e, e->p->midi_ch & 15u, ev.a, true);
+            e->live_out = ev.a;
             break;
         case MsEvNoteOff:
             synth_note_off(e, KEY_LIVE);
+            if(e->live_out != MS_NO_NOTE) midi_note(e, e->p->midi_ch & 15u, e->live_out, false);
+            e->live_out = MS_NO_NOTE;
             break;
         case MsEvDrum:
             if(ev.a < 4) drum_trigger(e, (DrumType)ev.a, 1.0f);
             break;
         case MsEvPlay:
-            e->step_len = step_samples(e->p->bpm);
-            e->step = -1;
-            e->ab_next = 0; /* A+B beginnt mit A */
-            e->countdown = 0;
-            e->playing = true;
+            seq_start(e, 0);
+            e->midi_start = (e->p->midi_sync == MsSyncSend);
             break;
         case MsEvPreview:
             synth_note_on(e, ev.a, KEY_PREV, false, false);
@@ -569,9 +809,8 @@ static void handle_events(MsEngine* e) {
                 e->drums[i].active = false;
             break;
         case MsEvStop:
-            e->playing = false;
-            e->step = -1;
-            synth_note_off(e, KEY_SEQ);
+            if(e->playing && e->p->midi_sync == MsSyncSend) midi_out(e, 0xFC, 0, 0, 1);
+            seq_stop(e);
             break;
         }
     }
@@ -779,7 +1018,7 @@ static float chaos_block(MsEngine* e, size_t n) {
 }
 
 static void render_block(MsEngine* e, uint8_t* out, size_t n) {
-    const MsParams* p = e->p;
+    MsParams* p = e->p;
     const float rf_open = chaos_block(e, n);
     /* Hüllkurven-Koeffizienten (Potis wirken live) */
     EnvCoeffs c;
@@ -812,7 +1051,14 @@ static void render_block(MsEngine* e, uint8_t* out, size_t n) {
     e->svf_a2 = g * e->svf_a1;
     e->svf_a3 = g * e->svf_a2;
     const float vol = ((float)p->volume / 127.0f) * 0.9f;
-    if(e->playing) e->step_len = step_samples(p->bpm);
+    const bool ext = p->midi_sync == MsSyncFollow && p->midi_clock_in && e->ext_t > 0.0f;
+    if(ext) { /* Tempo der externen Clock, BPM nur zur Anzeige */
+        const float bpm = (float)MS_SAMPLE_RATE * 60.0f / (24.0f * e->ext_t);
+        p->bpm = (uint8_t)CLAMP(bpm + 0.5f, (float)MS_BPM_MAX, (float)MS_BPM_MIN);
+    }
+    if(e->playing) e->step_len = ext ? (uint32_t)(e->ext_t * 6.0f) : step_samples(p->bpm);
+    const bool clk_send = e->midi && p->midi_sync == MsSyncSend;
+    const uint32_t clk_len = step_samples(p->bpm); /* gerades Raster fuer die Clock (ohne Swing) */
     /* Effekte: DRIVE, DELAY (taktsynchron), CRUSH */
     const float drive = 1.0f + ((float)p->drive / 127.0f) * ((float)p->drive / 127.0f) * 12.0f;
     static const uint8_t dly_steps[MS_DLY_TIMES] = {0, 1, 2, 3, 4};
@@ -831,15 +1077,35 @@ static void render_block(MsEngine* e, uint8_t* out, size_t n) {
     const uint32_t swing_add = (e->step_len * p->swing) / 381u;
 
     for(size_t i = 0; i < n; i++) {
+        e->pos = e->blk_pos + (uint32_t)i;
         if(e->playing) {
             if(e->countdown == 0) {
                 e->step = (int8_t)((e->step + 1) % MS_STEPS);
+                e->step_abs++;
+                e->step_pos[e->step_abs & 7u] = e->pos;
+                if(clk_send && (e->step_abs & 1u) == 0u) {
+                    /* gerade Schritte liegen auf dem Clock-Raster: Clock hier ausrichten */
+                    if(e->midi_start) midi_out(e, 0xFA, 0, 0, 1);
+                    if(e->midi_start || e->clk_phase * 2u >= clk_len) midi_out(e, 0xF8, 0, 0, 1);
+                    e->clk_phase = 0;
+                    e->midi_start = false;
+                }
                 seq_do_step(e);
                 e->countdown = (e->step % 2 == 0) ? e->step_len + swing_add :
                                                     e->step_len - swing_add;
             }
             e->countdown--;
-            if(e->seq_gate && --e->seq_gate == 0) synth_note_off(e, KEY_SEQ);
+            if(e->seq_gate && --e->seq_gate == 0) {
+                synth_note_off(e, KEY_SEQ);
+                midi_seq_off(e);
+            }
+        }
+        if(clk_send) {
+            e->clk_phase += 6u;
+            if(e->clk_phase >= clk_len) {
+                e->clk_phase -= clk_len;
+                midi_out(e, 0xF8, 0, 0, 1);
+            }
         }
         if(e->chaos_gate && --e->chaos_gate == 0) synth_note_off(e, KEY_CHAOS);
         if(e->prev_gate && --e->prev_gate == 0) synth_note_off(e, KEY_PREV);
@@ -896,6 +1162,7 @@ static int32_t render_thread(void* context) {
             furi_delay_tick(1);
             continue;
         }
+        e->blk_pos = e->rb_w;
         handle_events(e);
         render_block(e, block, MS_BLOCK);
         uint32_t w = e->rb_w;
@@ -930,6 +1197,7 @@ static void audio_isr(void* context) {
     } else {
         e->underruns++;
     }
+    if(e->midi) ms_midi_isr(e->midi, r);
     /* Chaos: Rohsignale ohne Pufferverzoegerung dazumischen */
     const MsParams* p = e->p;
     if(p->chaos_on) {
@@ -968,6 +1236,8 @@ MsEngine* ms_engine_alloc(MsParams* params, MsPattern* patterns) {
     e->pats = patterns;
     e->pat = &patterns[0];
     e->step = -1;
+    e->seq_out = MS_NO_NOTE;
+    e->live_out = MS_NO_NOTE;
     e->noise = furi_hal_random_get() | 1u; /* Startwert fuer Rauschen und Chaos-Zufall, nie 0 */
     for(size_t i = 0; i <= SINE_N; i++) {
         e->sine[i] = ms_sinf(2.0f * PI_F * (float)i / (float)SINE_N);
@@ -1090,6 +1360,10 @@ static bool audible_pos(MsEngine* e, int32_t* step, int32_t* pos, int32_t* len) 
 int8_t ms_engine_current_step(MsEngine* e) {
     int32_t st, pos, len;
     return audible_pos(e, &st, &pos, &len) ? (int8_t)st : -1;
+}
+
+void ms_engine_set_midi(MsEngine* e, MsMidi* midi) {
+    e->midi = midi;
 }
 
 bool ms_engine_is_playing(MsEngine* e) {

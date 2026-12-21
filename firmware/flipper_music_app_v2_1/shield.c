@@ -16,6 +16,7 @@
 #include "ms_math.h"
 
 #include <expansion/expansion.h>
+#include <stm32wbxx_ll_gpio.h>
 
 #define TAG "MsShield"
 
@@ -43,6 +44,7 @@ struct MsShield {
     bool btn_state[3];
     uint8_t btn_count[3];
     bool otg_by_app;
+    bool midi_uart; /* USART laeuft fuer MIDI OUT */
     Expansion* expansion;
     FuriHalSerialHandle* serial; /* NULL: USART belegt, CHAOS-Taster nicht nutzbar */
     bool chaos_state;
@@ -104,6 +106,7 @@ void ms_shield_free(MsShield* s) {
     furi_hal_gpio_write(&gpio_ibutton, false);
     furi_hal_gpio_init_simple(&gpio_ibutton, GpioModeAnalog);
     if(s->otg_by_app) furi_hal_power_disable_otg();
+    ms_shield_midi_uart(s, false);
     if(s->serial) {
         furi_hal_gpio_init_simple(&gpio_usart_rx, GpioModeAnalog);
         furi_hal_serial_control_release(s->serial);
@@ -204,4 +207,24 @@ bool ms_shield_enable_5v(MsShield* s) {
         if(furi_hal_power_enable_otg()) s->otg_by_app = true;
     }
     return furi_hal_power_is_otg_enabled();
+}
+
+bool ms_shield_midi_uart(MsShield* s, bool on) {
+    if(!s->serial) return false;
+    if(on == s->midi_uart) return true;
+    if(on) {
+        furi_hal_serial_init(s->serial, 31250);
+        /* nur Senden: PB7 wieder als CHAOS-Taster */
+        furi_hal_serial_disable_direction(s->serial, FuriHalSerialDirectionRx);
+        furi_hal_gpio_init(&gpio_usart_rx, GpioModeInput, GpioPullUp, GpioSpeedLow);
+        /* PB6 als Open-Drain wie ein Open-Collector-Treiber (CA-033): Kurzschluss im Kabel nach GND schadet nicht */
+        LL_GPIO_SetPinOutputType(GPIOB, LL_GPIO_PIN_6, LL_GPIO_OUTPUT_OPENDRAIN);
+        LL_GPIO_SetPinPull(GPIOB, LL_GPIO_PIN_6, LL_GPIO_PULL_NO);
+    } else {
+        furi_hal_serial_deinit(s->serial);
+        furi_hal_gpio_init(&gpio_usart_rx, GpioModeInput, GpioPullUp, GpioSpeedLow);
+        furi_hal_gpio_init_simple(&gpio_usart_tx, GpioModeAnalog);
+    }
+    s->midi_uart = on;
+    return true;
 }

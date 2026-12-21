@@ -1,3 +1,6 @@
+v2.4:
+MIDI in and out through the shield's J3 header with a simple DIY cable: send clock, start/stop and notes, or follow an external clock; play the synth and drums from outside, switch patterns with program change, control filter and envelope with CC
+
 v2.3:
 Patterns A and B (alternate every bar), a note per synth step, SHIFT knob layer only reacts to real knob movement, delay starts on 1/8, bitcrusher and filter envelope work over the whole range, display light option, dolphin screensaver, stronger button debounce
 

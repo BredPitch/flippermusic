@@ -3,6 +3,7 @@
  * Einstellung und misst den Unterschied: rel = RMS(Differenz) / RMS(Grundeinstellung). */
 #include <math.h>
 #include "../../flipper_music_app_v2_1/audio_engine.c"
+#include "midi_stub.h"
 
 #define SECS 8
 static MsParams base_params(void) {

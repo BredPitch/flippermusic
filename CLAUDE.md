@@ -5,15 +5,15 @@ Wird als **Einsteiger-Lötbausatz** (inkl. PCB) verkauft – alle Entscheidungen
 (Bauteilwahl, Footprints, Anleitung) müssen einsteigertauglich bleiben:
 nur THT-Bauteile, Pads ≥ 1,8 mm, Pad-Pad-Abstand ≥ 0,5 mm.
 
-Stand: 25.11.2026 – aktuelle Platine **Rev 2.5**, aktuelle App **2.3** (21.12.2026, Ordner `flipper_music_app_v2_1`), Fertigungsdaten bestellfertig.
+Stand: 25.11.2026 – aktuelle Platine **Rev 2.5**, aktuelle App **2.4** (21.12.2026, Ordner `flipper_music_app_v2_1`, mit MIDI über J3), Fertigungsdaten bestellfertig.
 
 **Zuerst lesen:** `ENTWICKLUNGSVERLAUF.md` (Verlauf, Entscheidungen, offene Punkte nach Priorität)
 und `hardware/fertigung/BESTELLUNG.md` (Bestellpaket, Preise, Prüfergebnis).
 
 ## Ordnerstruktur
 - `firmware/` – Flipper-Apps in C (Build mit ufbt)
-  - `flipper_music_app_v2_1/` – **aktuell (App 2.3)**: eigene Klangerzeugung (8-Bit-PWM, 15.625 Hz), Pattern A/B,
-    Seiten DRUMS/SYNTH/KIT/FX/SOUND/CHAOS, WAV-Samples, SHIFT-Potiebene. Dateien: main.c, audio_engine.c, shield.c, chaos.c,
+  - `flipper_music_app_v2_1/` – **aktuell (App 2.4)**: eigene Klangerzeugung (8-Bit-PWM, 15.625 Hz), Pattern A/B,
+    Seiten DRUMS/SYNTH/KIT/FX/SOUND/CHAOS, WAV-Samples, SHIFT-Potiebene, MIDI über J3. Dateien: main.c, audio_engine.c, shield.c, chaos.c, midi.c,
     music_studio.h, ms_math.h, application.fam, music_studio_10px.png, images/ (Delfin, erzeugt von tools/make_dolphin.py)
   - `klanglabor_emulator/` – App-Quellen als WebAssembly für das Klanglabor (Stand App 2.1, noch nicht auf 2.3 gebracht)
   - `flipper_music_app_v2/`, `flipper_music_app/` – ältere Stände (nur Archiv)
@@ -23,6 +23,7 @@ und `hardware/fertigung/BESTELLUNG.md` (Bestellpaket, Preise, Prüfergebnis).
     route_layout.py (Router), build.py (Prüfung + KiCad/HTML/BOM), routing.json,
     music_shield_v2_5.kicad_pcb/.kicad_pro, bom.csv, pruefbericht.txt
   - `theremin_addon/` – Theremin-Aufsteckplatine Rev 1.0 (70 × 38 mm)
+  - `midi_kabel/` – MIDI-Kabel für J3 (Bauteile im Kabel, keine Platine): MIDI_KABEL.md
   - `fertigung/` – Gerber-/Bohrdaten, gerber_export.py, gerber_check.py, footprint_check.py,
     LEITERPLATTEN_ANBIETER.md, BESTELLUNG.md, Gerber-ZIPs beider Platinen
   - `music_shield_v2_2` … `_v2_4`, `music_shield_kicad/`, `music_shield_chaos/`,
@@ -40,7 +41,7 @@ und `hardware/fertigung/BESTELLUNG.md` (Bestellpaket, Preise, Prüfergebnis).
   **17,78 mm Mitte Pin 8 → Mitte Pin 9**; Shield liegt flach auf dem Flipper
 - **J3 EXT** (Rev 2.5): gewinkelte Stiftleiste 1×6 (Würth 61300611021) mittig an der
   Oberkante für Zubehör (Theremin): 1 = 3V3, 2 = GND, 3 = PA14 (FRQ), 4 = PA13 (SEL),
-  5 = PB6 (Reserve), 6 = GND
+  5 = PB6 (Reserve, MIDI OUT), 6 = GND. Das MIDI-Kabel nutzt Pin 3 (PA14) als MIDI IN und Pin 5 (PB6) als MIDI OUT
 - 4 Befestigungslöcher 2,2 mm (M2)
 
 ## GPIO-Belegung (Flipper-Header-Pin → Signal)

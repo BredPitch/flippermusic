@@ -17,6 +17,10 @@ A drum machine and synthesizer with its own sound engine (8-bit PWM, 15.6 kHz). 
 - Hold SHIFT for a second knob layer on every page
 - Buttons: PLAY, REC (live recording), SHIFT, CHAOS
 
+## MIDI
+
+With the shield and a DIY cable on its J3 header (two resistors for MIDI out, an optocoupler for MIDI in, build guide on GitHub) the Flipper becomes part of a classic 5-pin MIDI setup. It sends clock, start/stop and its notes, or follows an external clock. Incoming notes play the synth (channel of your choice) and the drums (channel 10), program change 1 to 3 selects pattern A, B or A+B, and CC 74, 71, 73, 72 and 7 control filter, resonance, attack, release and volume.
+
 ## Screensaver
 
 After a few seconds without input a dolphin with headphones jams along on stage to your pattern, and falls asleep when the music stops. Any key brings you back.

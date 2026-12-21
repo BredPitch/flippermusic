@@ -86,6 +86,9 @@ typedef enum {
     ItemPower,
     ItemLight,
     ItemSaver,
+    ItemMidi,
+    ItemMidiClock,
+    ItemMidiCh,
     ItemCount,
 } SoundItem;
 
@@ -145,6 +148,8 @@ typedef struct {
     uint32_t sig_until;
     /* Chaos */
     MsChaos* chaos;
+    MsMidi* midi;
+    bool midi_on;
     NotificationApp* notif;
     uint8_t chaos_sel;
     int8_t fx_last_step;
@@ -164,6 +169,26 @@ static uint8_t edit_index(App* app) {
 #define PAT(app) (&(app)->pats[edit_index(app)])
 
 static void apply_light(App* app);
+static void toast(App* app, const char* text);
+
+/* MIDI ueber J3: PB6 sendet (USART 31.250 Baud), PA14 empfaengt (Software-UART) */
+static void apply_midi(App* app) {
+    if(app->midi_on) {
+        if(!ms_shield_midi_uart(app->shield, true)) {
+            app->midi_on = false;
+            toast(app, "USART busy: no MIDI");
+            return;
+        }
+        ms_midi_set_output(app->midi, true);
+        ms_midi_set_input(app->midi, true);
+        toast(app, "MIDI: J3 pin 3 in, 5 out");
+    } else {
+        ms_midi_set_input(app->midi, false);
+        ms_midi_set_output(app->midi, false);
+        ms_shield_midi_uart(app->shield, false);
+        app->params.midi_clock_in = false;
+    }
+}
 
 static const char* const note_names[12] =
     {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
@@ -469,7 +494,8 @@ static void input_sound(App* app, const InputEvent* ev) {
     const int stepw = (ev->type == InputTypeRepeat) ? 8 : 4;
     const bool toggle_item =
         (it == ItemWave || it == ItemPots || it == ItemOutput || it == ItemPower ||
-         it == ItemPattern || it == ItemCopy || it == ItemLight || it == ItemSaver);
+         it == ItemPattern || it == ItemCopy || it == ItemLight || it == ItemSaver ||
+         it == ItemMidi || it == ItemMidiClock);
     if(toggle_item && ev->type != InputTypeShort) return;
     switch(it) {
     case ItemWave:
@@ -491,6 +517,18 @@ static void input_sound(App* app, const InputEvent* ev) {
         break;
     case ItemSaver:
         app->saver_sel = (uint8_t)((app->saver_sel + SAVER_OPTS + dir) % SAVER_OPTS);
+        break;
+    case ItemMidi:
+        app->midi_on = !app->midi_on;
+        apply_midi(app);
+        break;
+    case ItemMidiClock:
+        app->params.midi_sync = (app->params.midi_sync == MsSyncSend) ? MsSyncFollow : MsSyncSend;
+        app->params.midi_clock_in = false;
+        break;
+    case ItemMidiCh:
+        if(ev->type == InputTypeShort)
+            app->params.midi_ch = (uint8_t)((app->params.midi_ch + 16 + dir) % 16);
         break;
     case ItemPots:
         app->pots_on = !app->pots_on;
@@ -888,7 +926,10 @@ static void draw_header(Canvas* c, App* app, const char* title) {
     canvas_draw_str(c, 0, 8, title);
     canvas_set_font(c, FontSecondary);
     char buf[16];
-    snprintf(buf, sizeof(buf), "%u BPM", app->params.bpm);
+    /* EXT: Tempo kommt von der MIDI-Clock */
+    const bool ext = app->midi_on && app->params.midi_sync == MsSyncFollow &&
+                     app->params.midi_clock_in;
+    snprintf(buf, sizeof(buf), "%u %s", app->params.bpm, ext ? "EXT" : "BPM");
     canvas_draw_str_aligned(c, 92, 1, AlignRight, AlignTop, buf);
     if(ms_engine_is_playing(app->engine)) {
         /* Play-Dreieck */
@@ -1110,6 +1151,18 @@ static void draw_sound(Canvas* c, App* app) {
                 snprintf(val, sizeof(val), "after %us", saver_secs[app->saver_sel]);
             else
                 strlcpy(val, "off", sizeof(val));
+            break;
+        case ItemMidi:
+            strlcpy(label, "MIDI (J3)", sizeof(label));
+            strlcpy(val, app->midi_on ? "on" : "off", sizeof(val));
+            break;
+        case ItemMidiClock:
+            strlcpy(label, "MIDI clock", sizeof(label));
+            strlcpy(val, app->params.midi_sync == MsSyncSend ? "send" : "follow", sizeof(val));
+            break;
+        case ItemMidiCh:
+            strlcpy(label, "MIDI channel", sizeof(label));
+            snprintf(val, sizeof(val), "%u", app->params.midi_ch + 1u);
             break;
         case ItemFilter:
             strlcpy(label, "Filter", sizeof(label));
@@ -1642,6 +1695,8 @@ int32_t music_studio_app(void* p) {
         app->pots_on = false;
     }
     app->engine = ms_engine_alloc(&app->params, app->pats);
+    app->midi = ms_midi_alloc();
+    ms_engine_set_midi(app->engine, app->midi);
     app->chaos = ms_chaos_alloc(&app->params);
     app->notif = furi_record_open(RECORD_NOTIFICATION);
     apply_light(app);
@@ -1664,7 +1719,7 @@ int32_t music_studio_app(void* p) {
     app->gui = furi_record_open(RECORD_GUI);
     gui_add_view_port(app->gui, app->view_port, GuiLayerFullscreen);
 
-    uint32_t last_poll = 0;
+    uint32_t last_poll = 0, last_midi_log = 0;
     uint8_t frame_div = 0;
     while(app->running) {
         InputEvent ev;
@@ -1686,6 +1741,13 @@ int32_t music_studio_app(void* p) {
             }
         }
         fx_tick(app);
+        if(app->midi_on && now - last_midi_log >= furi_ms_to_ticks(2000)) {
+            /* Diagnose (Log-Stufe debug): empfangene Bytes, Rahmenfehler, verworfene Sendebytes */
+            uint32_t rx, err, drop;
+            ms_midi_stats(app->midi, &rx, &err, &drop);
+            FURI_LOG_D("MsMidi", "MIDI rx %lu, errors %lu, tx dropped %lu", rx, err, drop);
+            last_midi_log = now;
+        }
         if(app->kit_load >= 0) kit_load_sample(app);
         const uint32_t wait = (uint32_t)saver_secs[app->saver_sel] * 1000u;
         if(!app->saver_on && wait && furi_get_tick() - app->last_input >= furi_ms_to_ticks(wait)) {
@@ -1700,7 +1762,10 @@ int32_t music_studio_app(void* p) {
     view_port_free(app->view_port);
     furi_record_close(RECORD_GUI);
     ms_engine_send(app->engine, MsEvStop, 0, 0);
-    ms_engine_free(app->engine);
+    app->midi_on = false;
+    apply_midi(app);
+    ms_engine_free(app->engine); /* stoppt den Audio-Interrupt, der MIDI sendet */
+    ms_midi_free(app->midi);
     app->params.chaos_on = false;
     ms_chaos_free(app->chaos); /* Funk aus, IR-Pin frei */
     fx_off(app);

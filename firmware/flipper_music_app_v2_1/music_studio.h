@@ -108,7 +108,16 @@ typedef struct {
     /* Pattern A/B (App 2.3) */
     volatile uint8_t pat_mode; /* MsPatA, MsPatB, MsPatAB (wechselt jeden Takt) */
     volatile uint8_t pat_playing; /* von der Engine: welches Pattern gerade laeuft */
+    /* MIDI ueber J3 (App 2.4) */
+    volatile uint8_t midi_ch; /* Synth-Kanal 0..15 (Anzeige 1..16), Drums immer Kanal 10 */
+    volatile uint8_t midi_sync; /* MsSyncSend: Flipper sendet Clock, MsSyncFollow: folgt der Clock */
+    volatile bool midi_clock_in; /* von der Engine: externe Clock laeuft gerade */
 } MsParams;
+
+enum {
+    MsSyncSend,
+    MsSyncFollow,
+};
 
 enum {
     MsPatA,
@@ -172,6 +181,24 @@ bool ms_chaos_radio_running(MsChaos* chaos);
 /* Richtet den Infrarot-Empfaenger (PA0) als Eingang ein bzw. gibt ihn frei. false = IR gerade belegt. */
 bool ms_chaos_update_ir(MsChaos* chaos);
 
+/* midi.c: MIDI ueber J3 (PB6 senden, PA14 empfangen) */
+typedef struct MsMidi MsMidi;
+MsMidi* ms_midi_alloc(void);
+void ms_midi_free(MsMidi* midi);
+void ms_midi_set_output(
+    MsMidi* midi,
+    bool on); /* USART muss vorher auf 31.250 Baud stehen (shield.c) */
+void ms_midi_set_input(MsMidi* midi, bool on);
+bool ms_midi_output_on(MsMidi* midi);
+bool ms_midi_input_on(MsMidi* midi);
+/* Render-Thread: Bytes senden, sobald der Sample-Index due gespielt wird */
+void ms_midi_send(MsMidi* midi, uint32_t due, const uint8_t* b, size_t n);
+/* Render-Thread: naechstes empfangenes Byte und der Sample-Index, der beim Empfang gerade spielte */
+bool ms_midi_receive(MsMidi* midi, uint8_t* b, uint32_t* pos);
+/* Audio-Interrupt, einmal je Sample */
+void ms_midi_isr(MsMidi* midi, uint32_t play_pos);
+void ms_midi_stats(MsMidi* midi, uint32_t* rx_bytes, uint32_t* rx_errors, uint32_t* tx_dropped);
+
 /* audio_engine.c */
 MsEngine* ms_engine_alloc(
     MsParams* params,
@@ -183,6 +210,7 @@ void ms_engine_send(MsEngine* engine, MsEventType type, uint8_t a, uint8_t b);
 int8_t ms_engine_current_step(MsEngine* engine); /* -1 = gestoppt */
 bool ms_engine_is_playing(MsEngine* engine);
 uint32_t ms_engine_underruns(MsEngine* engine);
+void ms_engine_set_midi(MsEngine* engine, MsMidi* midi); /* NULL = ohne MIDI */
 int8_t ms_engine_record_step(
     MsEngine* engine); /* Aufnahme: auf welchen Schritt ein Anschlag jetzt faellt */
 /* Sample von der SD-Karte (WAV, PCM 8/16 Bit, mono/stereo, beliebige Rate) auf eine Drum-Spur laden.
@@ -207,6 +235,9 @@ bool ms_shield_has_chaos_button(
     MsShield* shield); /* false: USART belegt (z. B. USB-UART-Bruecke) */
 bool ms_shield_present(MsShield* shield); /* Shield beim Start erkannt (Pull-ups der Taster) */
 bool ms_shield_enable_5v(MsShield* shield);
+/* USART fuer MIDI OUT an PB6 einrichten (31.250 Baud, nur Senden, Open-Drain); PB7 bleibt CHAOS-Taster.
+ * false: USART nicht verfuegbar. */
+bool ms_shield_midi_uart(MsShield* shield, bool on);
 bool ms_shield_disable_5v(
     MsShield*
         shield); /* schaltet nur ab, wenn die App die 5 V eingeschaltet hat; liefert den neuen Zustand */

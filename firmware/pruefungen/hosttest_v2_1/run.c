@@ -1,5 +1,6 @@
 #include <math.h>
 #include "../../flipper_music_app_v2_1/audio_engine.c"
+#include "midi_stub.h"
 static void wav(const char*fn,uint8_t*d,int n){FILE*f=fopen(fn,"wb");int sr=MS_SAMPLE_RATE;int bytes=n*2;
  fwrite("RIFF",1,4,f);int v=36+bytes;fwrite(&v,4,1,f);fwrite("WAVEfmt ",1,8,f);v=16;fwrite(&v,4,1,f);short s=1;fwrite(&s,2,1,f);fwrite(&s,2,1,f);
  fwrite(&sr,4,1,f);v=sr*2;fwrite(&v,4,1,f);s=2;fwrite(&s,2,1,f);s=16;fwrite(&s,2,1,f);fwrite("data",1,4,f);fwrite(&bytes,4,1,f);
