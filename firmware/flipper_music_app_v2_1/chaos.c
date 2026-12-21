@@ -17,8 +17,8 @@
 #include <lib/subghz/devices/cc1101_configs.h>
 #include <lib/subghz/devices/cc1101_int/cc1101_int_interconnect.h>
 
-#define TAG          "MsChaos"
-#define CHAOS_FREQ   433920000u
+#define TAG        "MsChaos"
+#define CHAOS_FREQ 433920000u
 
 struct MsChaos {
     MsParams* p;
@@ -61,13 +61,15 @@ static bool radio_start(MsChaos* c) {
     if(c->running) return true;
     if(!c->radio) return false;
     if(!subghz_devices_is_frequency_valid(c->radio, CHAOS_FREQ)) {
-        FURI_LOG_W(TAG, "433,92 MHz vom Funkmodul nicht unterstuetzt");
+        FURI_LOG_W(TAG, "433.92 MHz not supported by the radio");
         return false;
     }
     subghz_devices_reset(c->radio);
     subghz_devices_idle(c->radio);
     subghz_devices_load_preset(
-        c->radio, FuriHalSubGhzPresetCustom, (uint8_t*)subghz_device_cc1101_preset_ook_650khz_async_regs);
+        c->radio,
+        FuriHalSubGhzPresetCustom,
+        (uint8_t*)subghz_device_cc1101_preset_ook_650khz_async_regs);
     subghz_devices_idle(c->radio);
     subghz_devices_set_frequency(c->radio, CHAOS_FREQ);
     subghz_devices_flush_rx(c->radio);

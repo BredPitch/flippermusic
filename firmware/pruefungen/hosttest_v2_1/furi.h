@@ -21,6 +21,7 @@ static void furi_delay_tick(uint32_t t){(void)t;}
 #define FURI_LOG_E(...)
 #define FURI_LOG_I(...)
 #define FURI_LOG_D(...)
+#define FURI_LOG_W(...) ((void)0)
 #define __DMB()
 /* ab App 2.2 */
 #define MIN(a, b) ((a) < (b) ? (a) : (b))

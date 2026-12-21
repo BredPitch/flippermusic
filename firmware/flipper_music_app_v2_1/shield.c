@@ -22,17 +22,16 @@
 /* Endwert: nominal 2,36 V; mit Poti-Toleranz +-20 % liegt der Anschlag bei ca. 2,2 ... 2,47 V.
  * Startwert 2150 mV, danach lernt die App das tatsaechliche Maximum je Poti (Auto-Kalibrierung). */
 #define POT_FULL_MV_MIN 2150.0f
-#define POT_ZERO_MV  25.0f
-#define DEBOUNCE_CNT   2 /* Loslassen: 2 Abfragen (40 ms) */
-#define DEBOUNCE_PRESS 3 /* Druecken: 3 Abfragen (60 ms) gegen kurze Stoerimpulse, z. B. Wackelkontakt */
-static const char* const btn_names[3] = {"PLAY", "REC", "SHIFT"};
+#define POT_ZERO_MV     25.0f
+#define DEBOUNCE_CNT    2 /* Loslassen: 2 Abfragen (40 ms) */
+#define DEBOUNCE_PRESS \
+    3 /* Druecken: 3 Abfragen (60 ms) gegen kurze Stoerimpulse, z. B. Wackelkontakt */
+static const char* const btn_names[3] = {"PLAY", "REC", "SHIFT"}; /* fuer das Debug-Log */
 
-static const GpioPin* const pot_pins[4] = {&gpio_ext_pa6, &gpio_ext_pa4, &gpio_ext_pc1, &gpio_ext_pc0};
-static const FuriHalAdcChannel pot_channels[4] = {
-    FuriHalAdcChannel11,
-    FuriHalAdcChannel9,
-    FuriHalAdcChannel2,
-    FuriHalAdcChannel1};
+static const GpioPin* const pot_pins[4] =
+    {&gpio_ext_pa6, &gpio_ext_pa4, &gpio_ext_pc1, &gpio_ext_pc0};
+static const FuriHalAdcChannel pot_channels[4] =
+    {FuriHalAdcChannel11, FuriHalAdcChannel9, FuriHalAdcChannel2, FuriHalAdcChannel1};
 static const GpioPin* const button_pins[3] = {&gpio_ext_pb3, &gpio_ext_pb2, &gpio_ext_pc3};
 
 struct MsShield {
@@ -73,13 +72,14 @@ MsShield* ms_shield_alloc(void) {
         furi_hal_gpio_init(pot_pins[i], GpioModeAnalog, GpioPullNo, GpioSpeedLow);
     }
     s->present = shield_detect();
-    FURI_LOG_I(TAG, "Shield %s", s->present ? "erkannt" : "nicht erkannt");
+    FURI_LOG_I(TAG, "Shield %s", s->present ? "detected" : "not detected");
     for(size_t i = 0; i < 3; i++) {
         furi_hal_gpio_init(button_pins[i], GpioModeInput, GpioPullUp, GpioSpeedLow);
     }
     furi_hal_gpio_write(&gpio_ibutton, false);
     furi_hal_gpio_init(&gpio_ibutton, GpioModeOutputPushPull, GpioPullNo, GpioSpeedLow);
-    for(size_t i = 0; i < 4; i++) s->full_mv[i] = POT_FULL_MV_MIN;
+    for(size_t i = 0; i < 4; i++)
+        s->full_mv[i] = POT_FULL_MV_MIN;
     /* CHAOS-Taster an PB7 */
     s->expansion = furi_record_open(RECORD_EXPANSION);
     expansion_disable(s->expansion);
@@ -97,8 +97,10 @@ MsShield* ms_shield_alloc(void) {
 
 void ms_shield_free(MsShield* s) {
     furi_hal_adc_release(s->adc);
-    for(size_t i = 0; i < 4; i++) furi_hal_gpio_init_simple(pot_pins[i], GpioModeAnalog);
-    for(size_t i = 0; i < 3; i++) furi_hal_gpio_init_simple(button_pins[i], GpioModeAnalog);
+    for(size_t i = 0; i < 4; i++)
+        furi_hal_gpio_init_simple(pot_pins[i], GpioModeAnalog);
+    for(size_t i = 0; i < 3; i++)
+        furi_hal_gpio_init_simple(button_pins[i], GpioModeAnalog);
     furi_hal_gpio_write(&gpio_ibutton, false);
     furi_hal_gpio_init_simple(&gpio_ibutton, GpioModeAnalog);
     if(s->otg_by_app) furi_hal_power_disable_otg();
@@ -132,22 +134,23 @@ bool ms_shield_poll(MsShield* s, uint8_t pots[4], MsButtons* buttons) {
             if(++s->btn_count[i] >= (pressed ? DEBOUNCE_PRESS : DEBOUNCE_CNT)) {
                 s->btn_state[i] = pressed;
                 s->btn_count[i] = 0;
-                /* Diagnose: Tasterwechsel mit Poti-Spannungen (RV1..RV4 in mV) */
-                FURI_LOG_I(
+                /* Diagnose (log debug): Tasterwechsel mit Poti-Spannungen RV1..RV4, findet Kriechstroeme */
+                FURI_LOG_D(
                     TAG,
-                    "%s %s  Potis %u %u %u %u mV",
+                    "%s %s, pots %u %u %u %u mV",
                     btn_names[i],
-                    pressed ? "gedrueckt" : "los",
+                    pressed ? "down" : "up",
                     s->mv[0],
                     s->mv[1],
                     s->mv[2],
                     s->mv[3]);
             }
         } else {
-            if(s->btn_count[i] && !s->btn_state[i]) /* kurzer Stoerimpuls verworfen: im Log melden (Diagnose) */
-                FURI_LOG_I(
+            if(s->btn_count[i] &&
+               !s->btn_state[i]) /* kurzer Stoerimpuls verworfen: im Log melden (Diagnose) */
+                FURI_LOG_D(
                     TAG,
-                    "%s: Stoerimpuls %u x 20 ms verworfen  Potis %u %u %u %u mV",
+                    "%s glitch %u x 20 ms ignored, pots %u %u %u %u mV",
                     btn_names[i],
                     s->btn_count[i],
                     s->mv[0],

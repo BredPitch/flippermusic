@@ -173,7 +173,9 @@ bool ms_chaos_radio_running(MsChaos* chaos);
 bool ms_chaos_update_ir(MsChaos* chaos);
 
 /* audio_engine.c */
-MsEngine* ms_engine_alloc(MsParams* params, MsPattern* patterns); /* patterns: Feld mit 2 Eintraegen (A, B) */
+MsEngine* ms_engine_alloc(
+    MsParams* params,
+    MsPattern* patterns); /* patterns: Feld mit 2 Eintraegen (A, B) */
 void ms_engine_free(MsEngine* engine);
 bool ms_engine_start(MsEngine* engine, MsOutput output);
 void ms_engine_stop(MsEngine* engine);
@@ -181,7 +183,8 @@ void ms_engine_send(MsEngine* engine, MsEventType type, uint8_t a, uint8_t b);
 int8_t ms_engine_current_step(MsEngine* engine); /* -1 = gestoppt */
 bool ms_engine_is_playing(MsEngine* engine);
 uint32_t ms_engine_underruns(MsEngine* engine);
-int8_t ms_engine_record_step(MsEngine* engine); /* Aufnahme: auf welchen Schritt ein Anschlag jetzt faellt */
+int8_t ms_engine_record_step(
+    MsEngine* engine); /* Aufnahme: auf welchen Schritt ein Anschlag jetzt faellt */
 /* Sample von der SD-Karte (WAV, PCM 8/16 Bit, mono/stereo, beliebige Rate) auf eine Drum-Spur laden.
  * Gibt eine kurze Fehlermeldung zurueck oder NULL bei Erfolg. path NULL = Sample entfernen. */
 const char* ms_engine_load_sample(MsEngine* engine, uint8_t track, const char* path);
@@ -200,7 +203,10 @@ void ms_shield_free(MsShield* shield);
 /* Liest Potis (0..127) und entprellte Taster. Gibt false zurueck, wenn das ADC gerade belegt ist. */
 bool ms_shield_poll(MsShield* shield, uint8_t pots[4], MsButtons* buttons);
 void ms_shield_set_rec_led(MsShield* shield, bool on);
-bool ms_shield_has_chaos_button(MsShield* shield); /* false: USART belegt (z. B. USB-UART-Bruecke) */
+bool ms_shield_has_chaos_button(
+    MsShield* shield); /* false: USART belegt (z. B. USB-UART-Bruecke) */
 bool ms_shield_present(MsShield* shield); /* Shield beim Start erkannt (Pull-ups der Taster) */
 bool ms_shield_enable_5v(MsShield* shield);
-bool ms_shield_disable_5v(MsShield* shield); /* schaltet nur ab, wenn die App die 5 V eingeschaltet hat; liefert den neuen Zustand */
+bool ms_shield_disable_5v(
+    MsShield*
+        shield); /* schaltet nur ab, wenn die App die 5 V eingeschaltet hat; liefert den neuen Zustand */

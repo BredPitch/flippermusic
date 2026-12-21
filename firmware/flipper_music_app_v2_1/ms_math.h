@@ -16,7 +16,8 @@ static inline float ms_sinf(float x) {
     if(x > MS_PI / 2.0f) x = MS_PI - x;
     if(x < -MS_PI / 2.0f) x = -MS_PI - x;
     const float x2 = x * x;
-    return x * (1.0f - x2 / 6.0f * (1.0f - x2 / 20.0f * (1.0f - x2 / 42.0f * (1.0f - x2 / 72.0f))));
+    return x *
+           (1.0f - x2 / 6.0f * (1.0f - x2 / 20.0f * (1.0f - x2 / 42.0f * (1.0f - x2 / 72.0f))));
 }
 
 static inline float ms_cosf(float x) {

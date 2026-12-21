@@ -34,12 +34,13 @@
 #define KEY_PREV  4 /* Vorhoeren einer Schritt-Note */
 
 /* Chaos-Signalerkennung */
-#define IR_RING       64u /* IR-Flanken vom Interrupt zum Render-Thread */
-#define IR_US         64u /* Abtastraster des IR-Pins: 1 / 15.625 Hz = 64 us */
-#define IR_RAW_N      128u /* Dauern je Burst fuer den Fingerabdruck unbekannter Protokolle (ganzer Code) */
-#define RF_TAIL       24u /* letzte Pulse vor einer Funkpause bilden den Fingerabdruck */
-#define RF_GAP_US     3500u /* laengere Pause = Ende eines Funkpakets */
-#define RF_MIN_T_US   120u /* kuerzester Puls eines echten Senders (Rauschen ist kuerzer) */
+#define IR_RING 64u /* IR-Flanken vom Interrupt zum Render-Thread */
+#define IR_US   64u /* Abtastraster des IR-Pins: 1 / 15.625 Hz = 64 us */
+#define IR_RAW_N \
+    128u /* Dauern je Burst fuer den Fingerabdruck unbekannter Protokolle (ganzer Code) */
+#define RF_TAIL     24u /* letzte Pulse vor einer Funkpause bilden den Fingerabdruck */
+#define RF_GAP_US   3500u /* laengere Pause = Ende eines Funkpakets */
+#define RF_MIN_T_US 120u /* kuerzester Puls eines echten Senders (Rauschen ist kuerzer) */
 
 /* ------------------------------------------------------------------ Filter */
 typedef struct {
@@ -138,8 +139,8 @@ struct MsEngine {
     volatile uint32_t rb_w;
     volatile uint32_t underruns;
     /* Diagnose (nur Log-Stufe debug): Signalpegel je Sekunde */
-    uint8_t dbg_min, dbg_max;
-    uint32_t dbg_n;
+    uint32_t dbg_n; /* Samples seit der letzten Unterlauf-Pruefung */
+    uint32_t dbg_underruns; /* zuletzt gemeldeter Stand */
 
     FuriThread* thread;
     volatile bool thread_run;
@@ -261,7 +262,10 @@ static void drum_trigger_ex(MsEngine* e, uint8_t track, float amp, int semis) {
         v->rate = tf;
         v->len = (uint32_t)((float)slen / tf);
         /* DECAY 127 = ganz ausspielen, kleiner = frueher ausblenden */
-        v->k_b = ms_expf(-1.0f / ((0.03f + ((float)p->ddecay[track] / 127.0f) * ((float)p->ddecay[track] / 127.0f) * 3.0f) * SR));
+        v->k_b = ms_expf(
+            -1.0f / ((0.03f + ((float)p->ddecay[track] / 127.0f) *
+                                  ((float)p->ddecay[track] / 127.0f) * 3.0f) *
+                     SR));
         v->pos = 0.0f;
         break;
     case DrumKick:
@@ -310,7 +314,8 @@ static float drum_sample(MsEngine* e, DrumVoice* v) {
     case DrumSnare:
         v->ph += 185.0f * v->tf / SR;
         if(v->ph >= 1.0f) v->ph -= 1.0f;
-        y = sine_lookup(e, v->ph) * v->env_a * 0.55f + bq_run(&v->flt, noise_next(e)) * v->env_b * 0.75f;
+        y = sine_lookup(e, v->ph) * v->env_a * 0.55f +
+            bq_run(&v->flt, noise_next(e)) * v->env_b * 0.75f;
         v->env_a *= v->k_a;
         v->env_b *= v->k_b;
         break;
@@ -322,7 +327,8 @@ static float drum_sample(MsEngine* e, DrumVoice* v) {
         /* lineare Interpolation; die Laenge ist beim Ausloesen auf das Sample begrenzt */
         const uint32_t i = (uint32_t)v->pos;
         const float fr = v->pos - (float)i;
-        const float a = (float)v->smp[i], b = (float)v->smp[i + 1u]; /* Puffer hat ein Schutz-Sample am Ende */
+        const float a = (float)v->smp[i],
+                    b = (float)v->smp[i + 1u]; /* Puffer hat ein Schutz-Sample am Ende */
         y = (a + (b - a) * fr) * (1.0f / 128.0f) * v->env_b * 1.1f;
         v->env_b *= v->k_b;
         v->pos += v->rate;
@@ -425,29 +431,29 @@ static float synth_sample(SynthVoice* v, const EnvCoeffs* c, const MsEngine* e) 
             return 0.0f;
         }
     } else
-    switch(v->stage) {
-    case StageAttack:
-        v->env += c->atk_inc;
-        if(v->env >= 1.0f) {
-            v->env = 1.0f;
-            v->stage = StageDecay;
+        switch(v->stage) {
+        case StageAttack:
+            v->env += c->atk_inc;
+            if(v->env >= 1.0f) {
+                v->env = 1.0f;
+                v->stage = StageDecay;
+            }
+            break;
+        case StageDecay:
+            v->env = c->sus + (v->env - c->sus) * c->dec_k;
+            if(v->env - c->sus < 0.001f) v->stage = StageSustain;
+            break;
+        case StageSustain:
+            v->env = c->sus;
+            break;
+        case StageRelease:
+            v->env *= c->rel_k;
+            if(v->env < 0.0005f) {
+                v->active = false;
+                return 0.0f;
+            }
+            break;
         }
-        break;
-    case StageDecay:
-        v->env = c->sus + (v->env - c->sus) * c->dec_k;
-        if(v->env - c->sus < 0.001f) v->stage = StageSustain;
-        break;
-    case StageSustain:
-        v->env = c->sus;
-        break;
-    case StageRelease:
-        v->env *= c->rel_k;
-        if(v->env < 0.0005f) {
-            v->active = false;
-            return 0.0f;
-        }
-        break;
-    }
     const float p = v->ph, dt = v->dt;
     float x;
     switch(c->wave) {
@@ -512,7 +518,8 @@ static void chaos_mutate(MsEngine* e) {
 static void seq_do_step(MsEngine* e) {
     const int8_t s = e->step;
     static const DrumType map[4] = {DrumKick, DrumSnare, DrumHat, DrumClap};
-    if(s == 0) { /* Taktanfang: Pattern waehlen (Wechsel immer erst zum naechsten Takt, wie bei der TR-8) */
+    if(s ==
+       0) { /* Taktanfang: Pattern waehlen (Wechsel immer erst zum naechsten Takt, wie bei der TR-8) */
         uint8_t cur = e->p->pat_mode;
         if(cur >= MsPatAB) {
             cur = e->ab_next;
@@ -558,7 +565,8 @@ static void handle_events(MsEngine* e) {
             e->prev_gate = MS_SAMPLE_RATE / 5u; /* 200 ms */
             break;
         case MsEvDrumsOff:
-            for(size_t i = 0; i < MS_DRUM_VOICES; i++) e->drums[i].active = false;
+            for(size_t i = 0; i < MS_DRUM_VOICES; i++)
+                e->drums[i].active = false;
             break;
         case MsEvStop:
             e->playing = false;
@@ -582,7 +590,8 @@ static uint32_t fnv1a(uint32_t h, uint32_t v) {
 }
 
 static void sig_play(MsEngine* e, uint32_t dev, uint32_t cmd, bool repeat) {
-    static const uint8_t scale[7] = {0, 3, 5, 7, 10, 12, 15}; /* Moll-Pentatonik wie der Chaos-Zufall */
+    static const uint8_t scale[7] = {
+        0, 3, 5, 7, 10, 12, 15}; /* Moll-Pentatonik wie der Chaos-Zufall */
     /* jede Taste: eigener Drum-Klang, eigene Stimmung, eigener Ton; das Geraet faerbt alles mit */
     const uint32_t h = fnv1a(fnv1a(2166136261u, dev), cmd);
     const uint32_t key = h ^ (h >> 16);
@@ -602,7 +611,13 @@ static void sig_show(MsEngine* e, MsSigSource src, uint8_t proto, uint32_t addr,
     p->sig_addr = addr;
     p->sig_cmd = cmd;
     p->sig_seq++;
-    FURI_LOG_I(TAG, "Signal src %u proto %u addr %lX cmd %lX", src, proto, (unsigned long)addr, (unsigned long)cmd);
+    FURI_LOG_D(
+        TAG,
+        "Signal src %u proto %u addr %lX cmd %lX",
+        src,
+        proto,
+        (unsigned long)addr,
+        (unsigned long)cmd);
 }
 
 static void ir_message(MsEngine* e, const InfraredMessage* m) {
@@ -621,7 +636,8 @@ static void ir_raw_finish(MsEngine* e) {
     if(t == 0u) t = 1u;
     uint32_t h = 2166136261u;
     for(size_t i = 0; i < e->ir_raw_n; i++) {
-        uint32_t q = (e->ir_raw[i] * 2u + t) / (2u * t); /* Vielfaches der kuerzesten Dauer, gerundet */
+        uint32_t q =
+            (e->ir_raw[i] * 2u + t) / (2u * t); /* Vielfaches der kuerzesten Dauer, gerundet */
         if(q > 15u) q = 15u;
         h = fnv1a(h, q);
     }
@@ -678,7 +694,8 @@ static void rf_packet_end(MsEngine* e) {
         }
         const uint32_t window = (MS_SAMPLE_RATE * 3u) / 10u; /* 300 ms */
         if(h == e->rf_prev_hash && e->now - e->rf_prev_t < window) {
-            const bool again = (h == e->rf_last_hash) && (e->now - e->rf_last_t < MS_SAMPLE_RATE / 4u);
+            const bool again = (h == e->rf_last_hash) &&
+                               (e->now - e->rf_last_t < MS_SAMPLE_RATE / 4u);
             if(!again) {
                 const bool held = (h == e->rf_last_hash) && (e->now - e->rf_last_t < window * 2u);
                 sig_play(e, h >> 16, h & 0xFFFFu, held);
@@ -766,7 +783,8 @@ static void render_block(MsEngine* e, uint8_t* out, size_t n) {
     const float rf_open = chaos_block(e, n);
     /* Hüllkurven-Koeffizienten (Potis wirken live) */
     EnvCoeffs c;
-    const float a = (float)p->attack / 127.0f, d = (float)p->decay / 127.0f, r = (float)p->release / 127.0f;
+    const float a = (float)p->attack / 127.0f, d = (float)p->decay / 127.0f,
+                r = (float)p->release / 127.0f;
     c.atk_inc = 1.0f / ((0.003f + a * a * 1.5f) * SR);
     c.dec_k = ms_expf(-1.0f / ((0.05f + d * d * 1.5f) * SR / 4.0f));
     c.sus = (float)p->sustain / 127.0f;
@@ -783,7 +801,8 @@ static void render_block(MsEngine* e, uint8_t* out, size_t n) {
     /* Master-Tiefpass (TPT-SVF): FILTER = Grenzfrequenz, RESONANCE = Resonanz */
     /* ENV MOD senkt die Grundfrequenz und laesst die Huellkurve darueber hinaus oeffnen (wirkt auch bei offenem FILTER) */
     const float em = (float)p->envmod / 127.0f;
-    float fpos = (float)p->filter / 127.0f * (1.0f - 0.45f * em) + rf_open * 0.7f + em * env_now * 0.9f;
+    float fpos =
+        (float)p->filter / 127.0f * (1.0f - 0.45f * em) + rf_open * 0.7f + em * env_now * 0.9f;
     if(fpos > 1.0f) fpos = 1.0f;
     float fc = 60.0f * powf(2.0f, fpos * 7.4f);
     if(fc > 0.42f * SR) fc = 0.42f * SR;
@@ -816,7 +835,8 @@ static void render_block(MsEngine* e, uint8_t* out, size_t n) {
             if(e->countdown == 0) {
                 e->step = (int8_t)((e->step + 1) % MS_STEPS);
                 seq_do_step(e);
-                e->countdown = (e->step % 2 == 0) ? e->step_len + swing_add : e->step_len - swing_add;
+                e->countdown = (e->step % 2 == 0) ? e->step_len + swing_add :
+                                                    e->step_len - swing_add;
             }
             e->countdown--;
             if(e->seq_gate && --e->seq_gate == 0) synth_note_off(e, KEY_SEQ);
@@ -879,24 +899,16 @@ static int32_t render_thread(void* context) {
         handle_events(e);
         render_block(e, block, MS_BLOCK);
         uint32_t w = e->rb_w;
-        for(size_t i = 0; i < MS_BLOCK; i++) {
+        for(size_t i = 0; i < MS_BLOCK; i++)
             e->rb[(w + i) & RB_MASK] = block[i];
-            if(block[i] < e->dbg_min) e->dbg_min = block[i];
-            if(block[i] > e->dbg_max) e->dbg_max = block[i];
-        }
         e->dbg_n += MS_BLOCK;
-        if(e->dbg_n >= MS_SAMPLE_RATE) {
-            FURI_LOG_D(
-                TAG,
-                "Level %u..%u (idle 128), filter %u, vol %u, underruns %lu",
-                e->dbg_min,
-                e->dbg_max,
-                e->p->filter,
-                e->p->volume,
-                (unsigned long)e->underruns);
+        if(e->dbg_n >=
+           MS_SAMPLE_RATE) { /* hoechstens einmal pro Sekunde, nur wenn Unterlaeufe dazukamen */
+            if(e->underruns != e->dbg_underruns) {
+                FURI_LOG_W(TAG, "Audio underruns: %lu", (unsigned long)e->underruns);
+                e->dbg_underruns = e->underruns;
+            }
             e->dbg_n = 0;
-            e->dbg_min = 255;
-            e->dbg_max = 0;
         }
         __DMB();
         e->rb_w = w + MS_BLOCK;
@@ -922,7 +934,8 @@ static void audio_isr(void* context) {
     const MsParams* p = e->p;
     if(p->chaos_on) {
         const int32_t d = p->chaos_depth >> 1; /* 0..63 von 128 */
-        value = 128 + ((value - 128) * (256 - (int32_t)p->chaos_depth)) / 256; /* Platz fuer die Rohsignale */
+        value = 128 + ((value - 128) * (256 - (int32_t)p->chaos_depth)) /
+                          256; /* Platz fuer die Rohsignale */
         if(p->chaos_ir && p->ir_ready) {
             const bool ir = !furi_hal_gpio_read(&gpio_infrared_rx); /* aktiv low */
             if(e->ir_cnt < 0x7FFFu) e->ir_cnt++;
@@ -930,7 +943,8 @@ static void audio_isr(void* context) {
                 /* abgelaufene Phase (Pegel + Dauer) an den Decoder im Render-Thread */
                 const uint32_t w = e->ir_rw;
                 if(w - e->ir_rr < IR_RING) {
-                    e->ir_ring[w & (IR_RING - 1u)] = (uint16_t)((e->ir_prev ? 0x8000u : 0u) | e->ir_cnt);
+                    e->ir_ring[w & (IR_RING - 1u)] =
+                        (uint16_t)((e->ir_prev ? 0x8000u : 0u) | e->ir_cnt);
                     e->ir_rw = w + 1u;
                 }
                 e->ir_cnt = 0;
@@ -969,11 +983,13 @@ MsEngine* ms_engine_alloc(MsParams* params, MsPattern* patterns) {
 
 void ms_engine_free(MsEngine* e) {
     ms_engine_stop(e);
+    /* Samples vor der Warteschlange freigeben: ms_engine_load_sample schickt noch ein Ereignis */
+    for(uint8_t t = 0; t < MS_TRACKS - 1; t++)
+        ms_engine_load_sample(e, t, NULL);
     furi_thread_free(e->thread);
     furi_message_queue_free(e->queue);
     if(e->ir_dec) infrared_free_decoder(e->ir_dec);
     free(e->dly);
-    for(uint8_t t = 0; t < MS_TRACKS - 1; t++) ms_engine_load_sample(e, t, NULL);
     free(e);
 }
 
@@ -983,12 +999,12 @@ bool ms_engine_start(MsEngine* e, MsOutput output) {
 
     /* Puffer halb mit Ruhepegel (Tastgrad 50 %) vorfuellen */
     e->rb_r = 0;
-    for(size_t i = 0; i < MS_RB_SIZE / 2; i++) e->rb[i] = 128;
+    for(size_t i = 0; i < MS_RB_SIZE / 2; i++)
+        e->rb[i] = 128;
     e->rb_w = MS_RB_SIZE / 2;
     e->underruns = 0;
     e->dbg_n = 0;
-    e->dbg_min = 255;
-    e->dbg_max = 0;
+    e->dbg_underruns = 0;
 
     e->thread_run = true;
     furi_thread_start(e->thread);
@@ -1003,7 +1019,7 @@ bool ms_engine_start(MsEngine* e, MsOutput output) {
         LL_TIM_EnableIT_UPDATE(TIM1);
     } else {
         if(!furi_hal_speaker_acquire(1000)) {
-            FURI_LOG_E(TAG, "Lautsprecher belegt");
+            FURI_LOG_E(TAG, "Speaker busy");
             e->thread_run = false;
             furi_thread_join(e->thread);
             return false;
@@ -1014,7 +1030,8 @@ bool ms_engine_start(MsEngine* e, MsOutput output) {
         LL_TIM_SetAutoReload(TIM16, 255);
         LL_TIM_SetRepetitionCounter(TIM16, MS_PWM_REPEAT - 1u);
         LL_TIM_OC_SetCompareCH1(TIM16, 128);
-        LL_TIM_OC_EnablePreload(TIM16, LL_TIM_CHANNEL_CH1); /* neuer Tastgrad erst ab naechster Periode */
+        LL_TIM_OC_EnablePreload(
+            TIM16, LL_TIM_CHANNEL_CH1); /* neuer Tastgrad erst ab naechster Periode */
         LL_TIM_GenerateEvent_UPDATE(TIM16);
         LL_TIM_ClearFlag_UPDATE(TIM16);
         furi_hal_interrupt_set_isr(FuriHalInterruptIdTim1UpTim16, audio_isr, e);
@@ -1041,8 +1058,11 @@ void ms_engine_stop(MsEngine* e) {
     furi_thread_join(e->thread);
     e->output_on = false;
     /* Testhilfe: Pufferunterlaeufe seit dem Start (0 = Klangerzeugung immer rechtzeitig), im CLI per "log" sichtbar */
-    FURI_LOG_I(TAG, "Output stopped (%s), underruns: %lu",
-        (e->out == MsOutputShield) ? "Shield PA7" : "internal speaker", (unsigned long)e->underruns);
+    FURI_LOG_I(
+        TAG,
+        "Output stopped (%s), underruns: %lu",
+        (e->out == MsOutputShield) ? "Shield PA7" : "internal speaker",
+        (unsigned long)e->underruns);
 }
 
 void ms_engine_send(MsEngine* e, MsEventType type, uint8_t a, uint8_t b) {
@@ -1101,7 +1121,8 @@ static bool wav_read_exact(File* f, void* dst, uint32_t n) {
 }
 
 static uint32_t le32(const uint8_t* b) {
-    return (uint32_t)b[0] | ((uint32_t)b[1] << 8) | ((uint32_t)b[2] << 16) | ((uint32_t)b[3] << 24);
+    return (uint32_t)b[0] | ((uint32_t)b[1] << 8) | ((uint32_t)b[2] << 16) |
+           ((uint32_t)b[3] << 24);
 }
 
 static uint16_t le16(const uint8_t* b) {
@@ -1111,7 +1132,8 @@ static uint16_t le16(const uint8_t* b) {
 /* RIFF-Kopf lesen; danach steht die Datei am Anfang der Audiodaten */
 static const char* wav_open(WavReader* w) {
     uint8_t h[16];
-    if(!wav_read_exact(w->f, h, 12) || memcmp(h, "RIFF", 4) || memcmp(h + 8, "WAVE", 4)) return "Not a WAV file";
+    if(!wav_read_exact(w->f, h, 12) || memcmp(h, "RIFF", 4) || memcmp(h + 8, "WAVE", 4))
+        return "Not a WAV file";
     bool fmt_ok = false;
     for(int guard = 0; guard < 32; guard++) {
         if(!wav_read_exact(w->f, h, 8)) break;
@@ -1124,7 +1146,8 @@ static const char* wav_open(WavReader* w) {
             w->rate = le32(h + 4);
             w->bits = le16(h + 14);
             if(fmt != 1 && fmt != 0xFFFE) return "WAV must be PCM";
-            if((w->bits != 8 && w->bits != 16) || w->ch < 1 || w->ch > 2) return "Only 8/16 bit mono/stereo";
+            if((w->bits != 8 && w->bits != 16) || w->ch < 1 || w->ch > 2)
+                return "Only 8/16 bit mono/stereo";
             if(w->rate < 4000 || w->rate > 96000) return "Unusual sample rate";
             fmt_ok = true;
         } else if(!memcmp(h, "data", 4)) {
@@ -1184,7 +1207,8 @@ const char* ms_engine_load_sample(MsEngine* e, uint8_t track, const char* path) 
     if(!path) return NULL;
 
     uint32_t used = 0;
-    for(uint8_t t = 0; t < MS_TRACKS - 1; t++) used += p->smp_len[t];
+    for(uint8_t t = 0; t < MS_TRACKS - 1; t++)
+        used += p->smp_len[t];
 
     Storage* st = furi_record_open(RECORD_STORAGE);
     WavReader* w = malloc(sizeof(WavReader));

@@ -1,0 +1,30 @@
+# Music Studio
+
+A drum machine and synthesizer with its own sound engine (8-bit PWM, 15.6 kHz). It plays through the Flipper's built-in speaker, or much louder through the **Music Studio Shield**, an add-on board with amplifier, four knobs and four buttons.
+
+## Pages
+
+- **DRUMS**: 16-step sequencer with kick, snare, hi-hat, clap and a synth track. Every synth step can have its own note, so you can build melodies. Two patterns A and B, played alone or alternating every bar
+- **SYNTH**: play notes live with the arrow keys, four waveforms, octave switch
+- **KIT**: tune, decay and sound of each drum, including your own WAV samples
+- **FX**: tempo-synced delay with feedback, drive, bitcrusher, swing, glide and filter envelope
+- **SOUND**: volume, envelope, tempo, patterns, output, display light, screensaver
+- **CHAOS**: the Flipper's own receivers (infrared, Sub-GHz 433.92 MHz receive only) mutate the pattern, and every remote control code gets its own sound
+
+## Shield controls
+
+- Knobs: filter, resonance, attack, release
+- Hold SHIFT for a second knob layer on every page
+- Buttons: PLAY, REC (live recording), SHIFT, CHAOS
+
+## Screensaver
+
+After a few seconds without input a dolphin with headphones jams along on stage to your pattern, and falls asleep when the music stops. Any key brings you back.
+
+## Samples
+
+Put mono or stereo 8/16-bit WAV files into **apps_data/music_studio/samples** on the SD card and choose them on the KIT page.
+
+## Hardware
+
+The app runs without any add-on. Shield schematic, layout and build guide: [github.com/BredPitch/flippermusic](https://github.com/BredPitch/flippermusic)

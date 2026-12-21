@@ -1,5 +1,14 @@
 # Music Studio 2.3 für Flipper Zero (mit Chaos-Modus)
 
+> **Flipper-App-Katalog (21.12.2026):** Lizenz MIT (`LICENSE`). Katalogtexte auf Englisch in `docs/description.md`
+> und `docs/changelog.md` (nur erlaubtes Markdown: Überschrift 1/2, fett, kursiv, Listen, Links), Bilder in `screenshots/`
+> (512 × 256, nur Orange 254/138/44 und Schwarz, aus dem Bildschirmspeicher des Flippers). Das Katalog-Manifest liegt in
+> `docs/catalog_manifest.yml` (Kopie für den Pull Request an flipperdevices/flipper-application-catalog,
+> Pfad dort `applications/Media/music_studio/manifest.yml`). Code mit `ufbt format` formatiert, `ufbt lint` ohne Befund.
+> Log nur noch bei Fehlern bzw. auf Stufe debug; die Pegelmeldung jede Sekunde ist entfallen (Unterläufe werden als Warnung gemeldet).
+> Der Emulator liegt jetzt in `firmware/klanglabor_emulator/` (nicht mehr im App-Ordner, sonst würde er mitgeprüft).
+> Fehler behoben: Beim Beenden mit geladenem WAV-Sample ging ein Ereignis an die schon freigegebene Warteschlange.
+
 > **Neu in 2.3 (21.12.2026):**
 > - **Pattern A/B** wie bei der TR-8: SOUND → *Pattern* A, B oder A+B (wechselt jeden Takt), Shield: SHIFT + PLAY.
 >   Umgeschaltet wird immer zum nächsten Takt. B startet als Kopie von A; SOUND → *Copy A to B*. Die DRUMS-Seite zeigt
