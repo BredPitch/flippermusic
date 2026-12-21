@@ -176,7 +176,16 @@ Bericht: `hardware/fertigung/LEITERPLATTEN_ANBIETER.md`
   die USB-Verbindung ab (ca. 1 min, kein Neustart); Ursache offen, bei den Wiederholungen nicht wieder aufgetreten.
 - **Befund:** Das RELEASE-Poti (RV4, PC0) springt am Testaufbau ohne Berührung um ca. 10 von 127 Stufen, die anderen drei sind ruhig.
   Dadurch startet der Schoner verspätet. Verdacht: Lötstelle oder Kontakt an RV4 (dort auch die falschen SHIFT-Meldungen).
-- **Offen:** Momentum und Unleashed am Gerät.
+- **Offen:** Momentum und Unleashed am Gerät (mit 2.7 erledigt).
+
+### 2.14 Rechenzeit gesenkt (22.12.2026, App 2.7)
+- **Wunsch des Nutzers:** mehr CPU frei, ohne Funktion oder Klang zu verlieren; Tests auch auf Momentum und Unleashed.
+- Anzeige zeichnet nur noch bei Änderungen, Audio-Engine rechnet in Abschnitten statt je Sample, ADC mittelt 16- statt 64-fach
+  (Rauschen am Gerät gleich). CPU frei bei Wiedergabe jetzt 69–74 %, im Stopp 87–89 % (2.6: ca. 16–33 %).
+- Delay-Puffer erst bei Bedarf, Speicherprüfung vor Samples und Delay (vorher Absturz möglich).
+- Licht und Schoner reagieren auf den Mittelwert der Potis je Sekunde, damit das springende RELEASE-Poti sie nicht aufhält.
+- **Geprüft:** Klang bitgleich mit 2.6 (400 Zufallsläufe am PC), alle drei Firmwares am Gerät (Tabelle in der App-README).
+- **Befund:** RV4 springt weiterhin ohne Berührung (Mittelwert 70–84, bis 24 Stufen je Sekunde; die anderen höchstens 2). Hardware prüfen.
 
 ---
 
@@ -187,7 +196,7 @@ Bericht: `hardware/fertigung/LEITERPLATTEN_ANBIETER.md`
 | Platine | **Rev 2.5**, 70 × 56 mm | `hardware/music_shield_v2_5/` |
 | Zubehör | **Theremin-Add-on Rev 1.0**, 70 × 38 mm | `hardware/theremin_addon/` |
 | Fertigungsdaten | `music_shield_rev2_5_gerber.zip`, `theremin_addon_rev1_0_gerber.zip` | `hardware/fertigung/` |
-| App | **Music Studio 2.6** (DRUMS, SYNTH, KIT, FX, SOUND, CHAOS, MIDI über J3, Pad-Modus, Sitzung speichern) | `firmware/flipper_music_app_v2_1/` |
+| App | **Music Studio 2.7** (DRUMS, SYNTH, KIT, FX, SOUND, CHAOS, MIDI über J3, Pad-Modus, Sitzung speichern) | `firmware/flipper_music_app_v2_1/` |
 | MIDI-Kabel | Bauteile im Kabel, steckt auf J3 | `hardware/midi_kabel/` |
 | Emulator | Klanglabor (App 2.1 als WebAssembly) | `hardware/web/klanglabor.html` |
 | Archiv | Rev 1.x, 2.2, 2.3, 2.4, CHAOS-/THEREMIN-Vorschläge, App 1 und 2.0 | übrige Ordner |

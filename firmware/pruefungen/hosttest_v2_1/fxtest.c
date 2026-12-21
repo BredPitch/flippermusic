@@ -30,6 +30,7 @@ static int render(MsParams p, float* out) {
     base_pattern(&pat[1]);
     tq_r = tq_w = 0;
     MsEngine* e = ms_engine_alloc(&p, pat);
+    ms_engine_delay(e); /* macht in der App die Oberflaeche, sobald das Delay hoerbar ist */
     ms_engine_send(e, MsEvPlay, 0, 0);
     const int n = MS_SAMPLE_RATE * SECS;
     uint8_t b[MS_BLOCK];

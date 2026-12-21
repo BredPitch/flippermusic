@@ -1,4 +1,21 @@
-# Music Studio 2.6 für Flipper Zero (mit Chaos-Modus und MIDI)
+# Music Studio 2.7 für Flipper Zero (mit Chaos-Modus und MIDI)
+
+> **Neu in 2.7 (22.12.2026): viel weniger Rechenzeit, gleicher Klang**
+> - **Anzeige:** Neu gezeichnet wird nur, wenn sich etwas Sichtbares ändert (höchstens 25 Bilder/s, mindestens 4; Schoner ca. 12).
+> - **Klangerzeugung:** Filter- und Hüllkurvenwerte werden nur bei Reglerbewegung neu berechnet, die Stimmen laufen in Schleifen je
+>   Abschnitt statt je Sample, Stille kostet fast nichts. Im PC-Test mit 400 zufälligen Einstellungen **bitgleich** mit 2.6 (`gleichtest.c`).
+> - **Speicher:** Der Delay-Puffer (16 KB) wird erst belegt, wenn das Delay gebraucht wird. Reicht der Speicher für ein Sample oder das
+>   Delay nicht, kommt eine Meldung statt eines Absturzes.
+> - **Unruhiges Poti:** Licht und Bildschirmschoner reagieren nur noch auf deutliches Drehen (rund ein Fünftel des Wegs), nicht auf
+>   einen Wackelkontakt. Der Klang folgt den Potis wie bisher sofort.
+>
+> Gemessen am Gerät (Offiziell 1.5.1, `top` im CLI, CPU in %):
+>
+> | | Anzeige 2.6 → 2.7 | Audio 2.6 → 2.7 | frei 2.6 → 2.7 |
+> |---|---|---|---|
+> | Stopp, alle Seiten | 43–63 → 3–4 | 12,6 → 2,6 | ca. 16–33 → 87–89 |
+> | Wiedergabe, alle Seiten | 43–63 → 6–9 | ca. 27 → 14–16 | → 69–74 |
+> | Wiedergabe mit Chaos (nur 2.7 gemessen) | 25 | 19 | 51 |
 
 > **Neu in 2.6 (21.12.2026): Bildschirmschoner mit mehr Leben** (eigene Datei `saver.c`)
 > - **Instrumente richtig herum:** Der Delfin steht hinter dem Pult, also zeigen Pads und Tastenvorderkanten zu ihm. Aus
@@ -94,9 +111,9 @@ Vorher startete sie immer mit *Ausgabe: Shield* und blieb ohne Shield stumm (Bef
 
 | Firmware | Datei | API |
 |---|---|---|
-| Offiziell 1.5.1 | `music_studio_v2_6_official_fw1.5.1_api88.fap` | 88.2 |
-| Momentum mntm-012 | `music_studio_v2_6_momentum_mntm-012_api87.fap` | 87.1 |
-| Unleashed unlshd-097 | `music_studio_v2_6_unleashed_unlshd-097_api88.fap` | 88.30 |
+| Offiziell 1.5.1 | `music_studio_v2_7_official_fw1.5.1_api88.fap` | 88.2 |
+| Momentum mntm-012 | `music_studio_v2_7_momentum_mntm-012_api87.fap` | 87.1 |
+| Unleashed unlshd-097 | `music_studio_v2_7_unleashed_unlshd-097_api88.fap` | 88.30 |
 
 Die Datei kommt auf die SD-Karte nach `apps/Media/`, zum Beispiel mit qFlipper oder der Flipper-App fürs Handy.
 Nach einem Firmware-Update muss die App eventuell neu gebaut werden, sonst meldet der Flipper eine API-Abweichung.
@@ -275,7 +292,7 @@ Geprüft wurde bisher (Stand 05.11.2026, offizielle Firmware Commit 9981d9d4 vom
 - **18.12.2026, Anzeige:** SYNTH neu angeordnet (Filterbalken lag in der Hüllkurve), SOUND zeigt 4 Zeilen mit Scrollbalken (Hilfezeile überdeckte die 5. Zeile). Solange SHIFT am Shield gehalten wird, zeigt die Hilfezeile die Zweitfunktionen der Seite (DRUMS: Tempo/Spur leeren, SYNTH: Wellenform, sonst SHIFT+CHAOS = Panic). Am Gerät per Bildschirmfoto geprüft (Offiziell 1.5.1); alle drei Builds neu, ohne Warnungen. emu.wasm weiterhin nicht neu gebaut.
 - Auf dem Gerät laufen gelassen: etwa 10 Minuten mit *Ausgabe: Shield* und 2 Minuten mit dem internen Lautsprecher, beide Male **0 Pufferunterläufe**. Die App ließ sich sauber beenden, Rückgabewert 0. Die USART wurde zurückgegeben (Expansion-Einstellungen neu geladen).
 - Befund: Ohne Shield war die App stumm, weil sie mit *Ausgabe: Shield* startete. Behoben durch die Shield-Erkennung. Danach kam der Ton über den internen Lautsprecher.
-- Diagnose: Auf Log-Stufe *debug* (`log debug` im CLI) meldet die App jede Sekunde Signalpegel, Filter, Lautstärke und Unterläufe. Beim Stoppen der Ausgabe schreibt sie die Unterläufe auf Stufe *info*.
+- Diagnose: Neue Unterläufe meldet die App als Warnung (`log debug` im CLI); ein leeres Protokoll heißt: keine im Messzeitraum. Beim Stoppen der Ausgabe schreibt sie die Unterläufe auf Stufe *info*.
 - **21.12.2026, App 2.3:** alle drei Builds ohne Warnungen (`firmware/build/music_studio_v2_3_*.fap`, 2.2 in `build/alt_v2_2/`). PC-Test der Engine (`fxtest.c`, `run.c`) mit zig cc: Chaos-Test unverändert (0 Unterläufe, Kick-Pattern unverändert). Am Gerät (Offiziell 1.5.1, mit Shield) kurz geprüft: Start, DRUMS mit Pattern-Anzeige, Bildschirmschoner erscheint nach 15 s und zeigt den dösenden Delfin. **Nicht geprüft:** A+B-Wechsel hörbar, Schritt-Noten mit SHIFT (braucht die Shield-Taste), Delfin bei laufendem Pattern, Momentum/Unleashed am Gerät.
 - **19.12.2026, App 2.2 auf allen drei Firmwares am Gerät getestet** (derselbe Flipper, nacheinander umgeflasht, danach zurück auf Offiziell 1.5.1 und interne Einstellungen aus der Sicherung wiederhergestellt). Je Firmware: passende `.fap` installiert (md5 geprüft), alle 6 Seiten per Bildschirmfoto, WAV über den Dateidialog geladen, Wiedergabe mit Sample + Delay 1/8 (Feedback 68) + Drive 32, App sauber beendet. Test ohne Shield (Ausgabe Flipper-Lautsprecher).
 
@@ -286,6 +303,18 @@ Geprüft wurde bisher (Stand 05.11.2026, offizielle Firmware Commit 9981d9d4 vom
   | Offiziell 1.5.1 | 88.2 | ok | ok | 0 | 73,3 KB (61,1 KB) |
 
   Hinweis zum Umflashen per CLI: `storage extract` kann auf dem Flipper keine `.tgz` entpacken („Decompression failed“); die Update-Dateien müssen entpackt auf die SD-Karte. Nach dem Wechsel zwischen Firmwares fehlte `/int/.key.u2f` – daher vorher `update backup` und danach `update restore`.
+
+- **22.12.2026, App 2.7 auf allen drei Firmwares am Gerät getestet** (umgeflasht, danach zurück auf Offiziell 1.5.1, interne Einstellungen wiederhergestellt).
+  Je Firmware der ausgelieferte Build: 6 Seiten per Bildschirmfoto, WAV geladen, Wiedergabe mit Sample, Delay, Drive und Crush, Chaos an, Bildschirmschoner, sauber beendet.
+  Unterläufe: je 8 s Protokoll mit Chaos ohne Meldung; auf Offiziell zusätzlich Gesamtzähler über einen kompletten Durchlauf (Diagnose-Build) 0 und 35 s Wiedergabe ohne Meldung.
+
+  | Firmware | API | CPU frei: Stopp / Wiedergabe / alle FX / Chaos | Heap frei mit Sample und Delay (min.) | Schoner |
+  |---|---|---|---|---|
+  | Offiziell 1.5.1 | 88.2 | 88 / 73 / 68 / 51 % | 50 KB (38 KB) | 12 Bilder/s |
+  | Momentum mntm-012 | 87.1 | 88 / 74 / 70 / 50 % | 52 KB (39 KB) | 12 Bilder/s |
+  | Unleashed unlshd-097 | 88.30 | 87 / 76 / 70 / 53 % | 45 KB (31 KB) | 12 Bilder/s |
+
+  Volle Belegung (Offiziell): zweimal `chord.wav` plus Delay läuft, das dritte `chord.wav` wird abgelehnt (40-KB-Grenze), noch 17 KB frei. Die neue Speicherprüfung selbst ist nur am PC geprüft (Delay). Taster am Shield, MIDI-Kabel und Pad-Modus wurden dabei nicht geprüft.
 
 **Noch nicht am Gerät geprüft:** Shield-Betrieb (Potis, Taster, LM386), CHAOS-Quellen und CPU-Last bei starkem Funkrauschen.
 Beim Test auf dem Gerät besonders auf Knacken (Pufferunterlauf, `ms_engine_underruns()`), CPU-Last

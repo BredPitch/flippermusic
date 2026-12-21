@@ -30,3 +30,8 @@ static void furi_delay_tick(uint32_t t){(void)t;}
 static void furi_delay_ms(uint32_t t) { (void)t; }
 static void* furi_record_open(const char* n) { (void)n; static int rec; return &rec; }
 static void furi_record_close(const char* n) { (void)n; }
+#define COUNT_OF(x) (sizeof(x) / sizeof((x)[0]))
+/* ab App 2.7: Speicherabfrage, Wert je Test setzbar */
+static size_t mock_free_heap = 1000000;
+static size_t memmgr_get_free_heap(void) { return mock_free_heap; }
+static size_t memmgr_heap_get_max_free_block(void) { return mock_free_heap; }

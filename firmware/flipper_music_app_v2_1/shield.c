@@ -92,7 +92,7 @@ MsShield* ms_shield_alloc(void) {
         s->adc,
         FuriHalAdcScale2500,
         FuriHalAdcClockSync64,
-        FuriHalAdcOversample64,
+        FuriHalAdcOversample16, /* 4 Potis in 0,3 ms statt 1 ms; geglaettet wird in ms_shield_poll */
         FuriHalAdcSamplingtime247_5);
     return s;
 }

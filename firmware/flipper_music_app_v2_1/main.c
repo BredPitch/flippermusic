@@ -142,9 +142,16 @@ typedef struct {
     bool saver_on;
     uint32_t saver_t0;
     MsSaver saver;
-    bool saver_due; /* neues Bild faellig; sonst letztes Bild aus saver_buf zeigen */
-    uint8_t saver_buf[1024];
+    /* Neu zeichnen nur, wenn sich etwas geaendert hat (ui_tick) */
+    volatile bool ui_dirty; /* Eingabe, Taster oder Meldung */
+    uint32_t ui_hash; /* Pruefsumme ueber alles, was die Seiten anzeigen */
+    uint32_t ui_last; /* letztes Bild */
+    volatile bool frame_due; /* neues Bild faellig; sonst letztes Bild aus frame_buf zeigen */
+    uint8_t frame_buf[1024];
     uint32_t last_input;
+    /* Erkennung echter Poti-Drehungen (knobs_turned) */
+    uint8_t knob_n, knob_min[4], knob_max[4], knob_ref[4];
+    uint16_t knob_sum[4];
     int8_t saver_eat; /* Taste, deren Rest (bis Loslassen) nach dem Aufwecken verschluckt wird */
     /* FX / KIT */
     uint8_t fx_sel;
@@ -210,6 +217,7 @@ static const char* const note_names[12] =
 static void toast(App* app, const char* text) {
     strlcpy(app->toast, text, sizeof(app->toast));
     app->toast_until = furi_get_tick() + furi_ms_to_ticks(1800);
+    app->ui_dirty = true;
 }
 
 static void note_text(uint8_t note, char* buf, size_t len) {
@@ -811,6 +819,7 @@ static void input_kit(App* app, const InputEvent* ev) {
 }
 
 static void handle_input(App* app, const InputEvent* ev) {
+    app->ui_dirty = true;
     app->last_input = furi_get_tick();
     /* Bildschirmschoner: die Taste weckt nur auf, ihr Rest bis zum Loslassen wird verschluckt */
     if(app->saver_eat >= 0 && ev->key == (InputKey)app->saver_eat) {
@@ -957,15 +966,35 @@ static void apply_light(App* app) {
     }
 }
 
+/* Dreht jemand an einem Poti? Je Sekunde Mittelwert und Spannweite: ein Wackelkontakt springt kurz weg und zurueck,
+ * der Mittelwert bleibt. So haelt er weder das Licht an noch den Bildschirmschoner auf. Der Klang folgt den Potis sofort. */
+static bool knobs_turned(App* app, const uint8_t pots[4]) {
+    const bool first = app->knob_n == 0;
+    for(size_t i = 0; i < 4; i++) {
+        if(first || pots[i] < app->knob_min[i]) app->knob_min[i] = pots[i];
+        if(first || pots[i] > app->knob_max[i]) app->knob_max[i] = pots[i];
+        app->knob_sum[i] = (uint16_t)((first ? 0u : app->knob_sum[i]) + pots[i]);
+    }
+    if(++app->knob_n < 50) return false; /* 50 Abfragen = 1 s */
+    app->knob_n = 0;
+    bool turned = false;
+    for(size_t i = 0; i < 4; i++) {
+        const uint8_t mean = (uint8_t)(app->knob_sum[i] / 50u);
+        if(ms_abs((int)mean - (int)app->knob_ref[i]) >= 24 ||
+           app->knob_max[i] - app->knob_min[i] >= 40) {
+            app->knob_ref[i] = mean;
+            turned = true;
+        }
+    }
+    return turned;
+}
+
 /* Shield-Taster (Flanken) und Potis */
 static void poll_shield(App* app) {
     uint8_t pots[4];
     MsButtons b;
     if(!ms_shield_poll(app->shield, pots, &b)) return;
-    bool moved = false;
-    for(size_t i = 0; i < 4; i++)
-        if(ms_abs((int)pots[i] - (int)app->pots[i]) >= 4)
-            moved = true; /* Zittern weckt den Bildschirmschoner nicht */
+    const bool moved = knobs_turned(app, pots);
     memcpy(app->pots, pots, sizeof(pots));
     /* SHIFT-Ebene gehoert zu Seite, Spur und Schritt: wechselt eins davon, erst nach Bewegung uebernehmen */
     const uint32_t ctx = ((uint32_t)app->page << 24) | ((uint32_t)app->kit_row << 16) |
@@ -1001,6 +1030,7 @@ static void poll_shield(App* app) {
     const bool edge = (b.play && !app->buttons_prev.play) || (b.rec && !app->buttons_prev.rec) ||
                       (b.chaos && !app->buttons_prev.chaos) ||
                       (b.shift != app->buttons_prev.shift);
+    if(edge) app->ui_dirty = true;
     if(edge || (moved && app->pots_on)) shield_activity(app);
     if(app->pads) {
         pads_buttons(app, &b);
@@ -1530,20 +1560,6 @@ static void draw_chaos(Canvas* c, App* app) {
 
 /* ------------------------------------------------------------------ Bildschirmschoner (Szene: saver.c) */
 static void draw_saver(Canvas* c, App* app) {
-    /* Auch andere Ansichten (z. B. das Menue hinter der App) loesen Bilder aus. Dann nicht neu zeichnen. */
-#ifdef FW_ORIGIN_Momentum
-    uint8_t* buf =
-        NULL; /* Momentum gibt den Bildpuffer nicht fuer Apps frei: dort immer neu zeichnen */
-    const bool cache = false;
-#else
-    uint8_t* buf = canvas_get_buffer(c);
-    const bool cache = canvas_get_buffer_size(c) == sizeof(app->saver_buf);
-#endif
-    if(cache && !app->saver_due) {
-        memcpy(buf, app->saver_buf, sizeof(app->saver_buf));
-        return;
-    }
-    app->saver_due = false;
     MsSaver* s = &app->saver;
     s->t = furi_get_tick() - app->saver_t0;
     s->playing = ms_engine_is_playing(app->engine);
@@ -1556,16 +1572,12 @@ static void draw_saver(Canvas* c, App* app) {
     const uint8_t note = s->playing ? ms_step_note(pat, &app->params, s->step) : MS_NO_NOTE;
     s->note = note == MS_NO_NOTE ? -1 : (int16_t)note;
     ms_saver_draw(c, s);
-    if(cache) memcpy(app->saver_buf, buf, sizeof(app->saver_buf));
 }
 
-static void draw_callback(Canvas* c, void* ctx) {
-    App* app = ctx;
-    if(furi_mutex_acquire(app->mutex, 25) != FuriStatusOk) return;
+static void draw_page(Canvas* c, App* app) {
     canvas_clear(c);
     if(app->saver_on) {
         draw_saver(c, app);
-        furi_mutex_release(app->mutex);
         return;
     }
     switch(app->page) {
@@ -1589,7 +1601,62 @@ static void draw_callback(Canvas* c, void* ctx) {
         break;
     }
     draw_shift_knobs(c, app);
+}
+
+static void draw_callback(Canvas* c, void* ctx) {
+    App* app = ctx;
+    if(furi_mutex_acquire(app->mutex, 25) != FuriStatusOk) return;
+        /* Auch andere Ansichten (z. B. das Menue hinter der App) loesen Bilder aus: dann das letzte Bild wiederholen */
+#ifdef FW_ORIGIN_Momentum
+    draw_page(c, app); /* Momentum gibt den Bildpuffer nicht fuer Apps frei: immer neu zeichnen */
+#else
+    uint8_t* buf = canvas_get_buffer(c);
+    const bool cache = canvas_get_buffer_size(c) == sizeof(app->frame_buf);
+    if(cache && !app->frame_due) {
+        memcpy(buf, app->frame_buf, sizeof(app->frame_buf));
+    } else {
+        app->frame_due = false;
+        draw_page(c, app);
+        if(cache) memcpy(app->frame_buf, buf, sizeof(app->frame_buf));
+    }
+#endif
     furi_mutex_release(app->mutex);
+}
+
+/* ------------------------------------------------------------------ Wann neu zeichnen? */
+static uint32_t hash_bytes(uint32_t h, const volatile void* data, size_t n) {
+    const volatile uint8_t* b = data;
+    while(n--)
+        h = (h ^ *b++) * 16777619u;
+    return h;
+}
+
+/* Alle 20 ms: hat sich Sichtbares geaendert? Parameter und Pattern koennen auch MIDI, Chaos-Zufall oder Aufnahme aendern.
+ * Hoechstens 25 Bilder/s, ohne Aenderung 4 (Meldungen laufen ab, Signalanzeige). */
+static bool ui_tick(App* app) {
+    const uint32_t now = furi_get_tick(), age = now - app->ui_last;
+    bool due;
+    if(app->saver_on) { /* Bildschirmschoner: ca. 12 Bilder/s, spart Akku und entlastet die USB-Bildschirmuebertragung */
+        due = age >= furi_ms_to_ticks(76);
+    } else {
+        if(age < furi_ms_to_ticks(38)) return false;
+        const MsParams* p = &app->params;
+        const int8_t step = ms_engine_current_step(app->engine);
+        uint32_t h = hash_bytes(2166136261u, &step, sizeof(step));
+        h = hash_bytes(h, p, offsetof(MsParams, ir_ready));
+        h = hash_bytes(h, &p->sig_seq, sizeof(p->sig_seq));
+        h = hash_bytes(h, p->tune, sizeof(MsParams) - offsetof(MsParams, tune));
+        if(app->page == PageChaos) h = hash_bytes(h, &p->meter_ir, 2); /* Pegel IR und Funk */
+        h = hash_bytes(h, app->pats, sizeof(app->pats));
+        h = hash_bytes(h, app->pots, sizeof(app->pots));
+        due = app->ui_dirty || h != app->ui_hash || age >= furi_ms_to_ticks(250);
+        app->ui_hash = h;
+    }
+    if(!due) return false;
+    app->ui_dirty = false;
+    app->ui_last = now;
+    app->frame_due = true;
+    return true;
 }
 
 static void input_callback(InputEvent* ev, void* ctx) {
@@ -1884,6 +1951,8 @@ int32_t music_studio_app(void* p) {
     app->notif = furi_record_open(RECORD_NOTIFICATION);
     apply_light(app);
     app->last_input = furi_get_tick();
+    app->ui_dirty = true;
+    app->frame_due = true;
     { /* Ordner fuer eigene Samples anlegen, damit man ihn per qFlipper findet */
         Storage* st = furi_record_open(RECORD_STORAGE);
         storage_simply_mkdir(st, EXT_PATH("apps_data/music_studio"));
@@ -1906,7 +1975,6 @@ int32_t music_studio_app(void* p) {
     gui_add_view_port(app->gui, app->view_port, GuiLayerFullscreen);
 
     uint32_t last_poll = 0, last_midi_log = 0;
-    uint8_t frame_div = 0;
     while(app->running) {
         InputEvent ev;
         if(furi_message_queue_get(app->input_queue, &ev, 10) == FuriStatusOk) {
@@ -1920,12 +1988,13 @@ int32_t music_studio_app(void* p) {
             furi_mutex_acquire(app->mutex, FuriWaitForever);
             poll_shield(app);
             furi_mutex_release(app->mutex);
-            /* Bildschirmschoner nur mit ca. 12 Bildern/s: spart Akku und entlastet die USB-Bildschirmuebertragung */
-            if(!app->saver_on || ++frame_div >= 4) {
-                frame_div = 0;
-                app->saver_due = true;
-                view_port_update(app->view_port);
+            if(app->params.dly_time && app->params.dly_mix && !ms_engine_delay(app->engine)) {
+                furi_mutex_acquire(app->mutex, FuriWaitForever);
+                app->params.dly_mix = 0;
+                toast(app, "Delay: not enough memory");
+                furi_mutex_release(app->mutex);
             }
+            if(ui_tick(app)) view_port_update(app->view_port);
         }
         fx_tick(app);
         if(app->midi_on && now - last_midi_log >= furi_ms_to_ticks(2000)) {
@@ -1940,7 +2009,7 @@ int32_t music_studio_app(void* p) {
         if(!app->saver_on && wait && furi_get_tick() - app->last_input >= furi_ms_to_ticks(wait)) {
             app->saver_t0 = furi_get_tick();
             memset(&app->saver, 0, sizeof(app->saver));
-            app->saver_due = true;
+            app->ui_last = app->saver_t0 - furi_ms_to_ticks(100); /* sofort zeichnen */
             app->saver_on = true;
         }
     }

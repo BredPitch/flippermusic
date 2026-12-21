@@ -216,6 +216,8 @@ void ms_engine_set_midi(MsEngine* engine, MsMidi* midi); /* NULL = ohne MIDI */
 /* Aufnahme: auf welchen Schritt ein Anschlag faellt, der vor ago_ms Millisekunden hoerbar gewesen waere
  * (gleicht die Entprellzeit der Shield-Taster aus); -1 = Pattern laeuft nicht */
 int8_t ms_engine_record_step(MsEngine* engine, uint32_t ago_ms);
+/* Delay-Puffer (16 KB) belegen, falls noch nicht geschehen; false = zu wenig Speicher */
+bool ms_engine_delay(MsEngine* engine);
 /* Sample von der SD-Karte (WAV, PCM 8/16 Bit, mono/stereo, beliebige Rate) auf eine Drum-Spur laden.
  * Gibt eine kurze Fehlermeldung zurueck oder NULL bei Erfolg. path NULL = Sample entfernen. */
 const char* ms_engine_load_sample(MsEngine* engine, uint8_t track, const char* path);

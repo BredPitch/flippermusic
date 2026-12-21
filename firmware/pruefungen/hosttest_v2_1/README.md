@@ -18,8 +18,8 @@ Seit App 2.2/2.3 braucht die Engine zusätzlich die Platzhalter `lib/infrared/en
 `fxtest` (21.12.2026): Delay mix/Feedback bei Delay aus 0,00 (deshalb jetzt Auto-Einschalten), Swing verschiebt
 Schritt 8 um 0…42 ms, Env mod hellt bei FILTER 60 von 0,061 auf 0,386 auf.
 
-Erwartete Ausgabe (geprüft am 25.11.2026):
-`underruns 0  ir_edges 490  rf_edges 33822  flips 7  chaos_notes 4  meter_rf_max(9-12s) 23` und `kick base steps 4 (4 erwartet)`.
+Erwartete Ausgabe (geprüft am 22.12.2026, App 2.6 und 2.7 bitgleich):
+`underruns 0  ir_edges 490  rf_edges 33822  flips 7  chaos_notes 6  meter_rf_max(9-12s) 23` und `kick base steps 4 (4 erwartet)`.
 
 `miditest` (21.12.2026, App 2.4): MIDI-Logik ohne Hardware. Prüft Master-Clock (Tempo, Abstand, Start auf Schritt 0, Noten, Stop),
 Folgen einer fremden Clock (127 BPM mit Jitter, harter Wechsel auf 96 BPM), Empfang (Running Status, Realtime mitten in
@@ -27,4 +27,15 @@ einer Meldung, CC, Program Change, Drums auf Kanal 10, SysEx) und ab App 2.5 Auf
 
 ```bash
 uvx --from ziglang python -m ziglang cc -O2 -I. miditest.c -lm -o miditest.exe && ./miditest.exe
+```
+
+`gleichtest` (ab App 2.7) beweist, dass ein Umbau der Audio-Engine den Klang nicht verändert: 400 zufällige Einstellungen mit je
+6 Sekunden, dabei werden laufend Regler gedreht, Drums angeschlagen und Start/Stop gedrückt. Ausgegeben wird je Lauf eine Prüfsumme über
+Audio, MIDI und Sequencer-Stand. Einmal mit der neuen, einmal mit einer alten `audio_engine.c` übersetzen und die Ausgaben vergleichen:
+
+```bash
+git show 4db471f:firmware/flipper_music_app_v2_1/audio_engine.c > alt.c
+CC="uvx --from ziglang python -m ziglang cc -O2 -I. -I../../flipper_music_app_v2_1"
+$CC gleichtest.c -lm -o neu.exe && $CC -DALT '-DENGINE="alt.c"' gleichtest.c -lm -o alt.exe
+./neu.exe 400 > neu.txt; ./alt.exe 400 > alt.txt; diff alt.txt neu.txt && echo gleich
 ```

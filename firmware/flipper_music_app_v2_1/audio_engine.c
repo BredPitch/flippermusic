@@ -18,9 +18,21 @@
 #include <stm32wbxx_ll_tim.h>
 #include <lib/infrared/encoder_decoder/infrared.h>
 #include <storage/storage.h>
+#include <furi/core/memmgr_heap.h>
 
 #define DLY_N    8192u /* Delay-Puffer: 0,52 s */
 #define DLY_MASK (DLY_N - 1u)
+
+#define MEM_RESERVE (16u * 1024u)
+
+/* Die Firmware uebersetzt Apps mit -Os. Nur was 15.625-mal je Sekunde rechnet, wird auf Tempo uebersetzt;
+ * was selten laeuft (MS_COLD), bleibt klein und wird dort nicht hineinkopiert. */
+#if defined(__GNUC__) && !defined(__clang__)
+#define MS_HOT __attribute__((optimize("O2")))
+#else
+#define MS_HOT
+#endif
+#define MS_COLD __attribute__((noinline))
 
 #define TAG     "MsAudio"
 #define RB_MASK (MS_RB_SIZE - 1u)
@@ -131,6 +143,23 @@ typedef struct {
     EnvStage stage;
 } SynthVoice;
 
+typedef struct {
+    float atk_inc, dec_k, sus, rel_k;
+    float glide_k; /* Anteil je Sample, um den die Tonhoehe zum Ziel gleitet */
+    float pluck_k; /* Ausklingen des Chaos-Tons */
+    uint8_t wave;
+} EnvCoeffs;
+
+/* Zwischenspeicher: Potenzen und Tangens nur rechnen, wenn sich der Regler geaendert hat */
+typedef struct {
+    bool valid;
+    uint8_t attack, decay, sustain, release, glide, resonance, crush;
+    float fpos;
+    EnvCoeffs env;
+    float crush_q;
+    uint8_t crush_hold;
+} RenderCoeffs;
+
 struct MsEngine {
     MsParams* p;
     MsPattern* pats; /* A und B */
@@ -156,6 +185,7 @@ struct MsEngine {
     SynthVoice syn[MS_SYNTH_VOICES];
     uint32_t voice_age;
     float svf_ic1, svf_ic2, svf_a1, svf_a2, svf_a3;
+    RenderCoeffs co; /* aus den Reglern berechnet, nur bei Aenderung neu */
     uint32_t noise;
     float sine[SINE_N + 1];
 
@@ -196,8 +226,9 @@ struct MsEngine {
     /* Effekte (App 2.2) */
     float glide_dt; /* Tonhoehe der letzten Note, Startpunkt fuer Glide */
     float env_follow; /* Huellkurve der lautesten Synth-Stimme (Env-Mod) */
-    int16_t* dly; /* Delay-Puffer, NULL = kein Speicher */
+    int16_t* volatile dly; /* Delay-Puffer, erst belegt, wenn das Delay hoerbar wird (ms_engine_delay) */
     uint32_t dly_w;
+    uint32_t dly_clean; /* so viele Samples am Stueck geloescht (ab DLY_N ist der Puffer leer) */
     float dly_lp; /* Tiefpass in der Rueckkopplung (analoger Charakter) */
     uint8_t crush_cnt;
     float crush_hold;
@@ -326,59 +357,98 @@ static void drum_trigger(MsEngine* e, DrumType type, float amp) {
     drum_trigger_ex(e, (uint8_t)type, amp, 0);
 }
 
-static float drum_sample(MsEngine* e, DrumVoice* v) {
-    float y = 0.0f;
+static bool drum_noisy(const DrumVoice* v) {
+    return v->type == DrumSnare || v->type == DrumHat || v->type == DrumClap;
+}
+
+/* n Samples einer Drum-Stimme auf mix addieren. nz/stride: Rauschwerte dieser Stimme */
+static MS_HOT void
+    drum_mix(const MsEngine* e, DrumVoice* v, float* mix, size_t n, const float* nz, size_t stride) {
+    const uint32_t left = v->n < v->len ? v->len - v->n : 1u;
+    const bool ends = n >= left;
+    if(ends) n = left;
+    const float amp = v->amp, k_a = v->k_a, k_b = v->k_b;
+    float env_a = v->env_a, env_b = v->env_b, ph = v->ph;
     switch(v->type) {
     case DrumKick: {
-        const float f = (50.0f + 110.0f * v->pitch_env) * v->tf;
-        v->pitch_env *= v->k_p;
-        v->ph += f / SR;
-        if(v->ph >= 1.0f) v->ph -= 1.0f;
-        y = sine_lookup(e, v->ph) * v->env_a * 1.1f;
-        v->env_a *= v->k_a;
+        const float tf = v->tf, k_p = v->k_p;
+        float pe = v->pitch_env;
+        for(size_t i = 0; i < n; i++) {
+            const float f = (50.0f + 110.0f * pe) * tf;
+            pe *= k_p;
+            ph += f / SR;
+            if(ph >= 1.0f) ph -= 1.0f;
+            mix[i] += sine_lookup(e, ph) * env_a * 1.1f * amp;
+            env_a *= k_a;
+        }
+        v->pitch_env = pe;
         break;
     }
-    case DrumSnare:
-        v->ph += 185.0f * v->tf / SR;
-        if(v->ph >= 1.0f) v->ph -= 1.0f;
-        y = sine_lookup(e, v->ph) * v->env_a * 0.55f +
-            bq_run(&v->flt, noise_next(e)) * v->env_b * 0.75f;
-        v->env_a *= v->k_a;
-        v->env_b *= v->k_b;
+    case DrumSnare: {
+        Biquad f = v->flt;
+        const float inc = 185.0f * v->tf / SR;
+        for(size_t i = 0; i < n; i++, nz += stride) {
+            ph += inc;
+            if(ph >= 1.0f) ph -= 1.0f;
+            const float y = sine_lookup(e, ph) * env_a * 0.55f + bq_run(&f, *nz) * env_b * 0.75f;
+            mix[i] += y * amp;
+            env_a *= k_a;
+            env_b *= k_b;
+        }
+        v->flt = f;
         break;
-    case DrumHat:
-        y = bq_run(&v->flt, noise_next(e)) * v->env_b * 0.7f;
-        v->env_b *= v->k_b;
+    }
+    case DrumHat: {
+        Biquad f = v->flt;
+        for(size_t i = 0; i < n; i++, nz += stride) {
+            mix[i] += bq_run(&f, *nz) * env_b * 0.7f * amp;
+            env_b *= k_b;
+        }
+        v->flt = f;
         break;
+    }
     case DrumSample: {
         /* lineare Interpolation; die Laenge ist beim Ausloesen auf das Sample begrenzt */
-        const uint32_t i = (uint32_t)v->pos;
-        const float fr = v->pos - (float)i;
-        const float a = (float)v->smp[i],
-                    b = (float)v->smp[i + 1u]; /* Puffer hat ein Schutz-Sample am Ende */
-        y = (a + (b - a) * fr) * (1.0f / 128.0f) * v->env_b * 1.1f;
-        v->env_b *= v->k_b;
-        v->pos += v->rate;
+        const int8_t* smp = v->smp;
+        const float rate = v->rate;
+        float pos = v->pos;
+        for(size_t i = 0; i < n; i++) {
+            const uint32_t k = (uint32_t)pos;
+            const float fr = pos - (float)k;
+            const float a = (float)smp[k],
+                        b = (float)smp[k + 1u]; /* Puffer hat ein Schutz-Sample am Ende */
+            mix[i] += (a + (b - a) * fr) * (1.0f / 128.0f) * env_b * 1.1f * amp;
+            env_b *= k_b;
+            pos += rate;
+        }
+        v->pos = pos;
         break;
     }
     case DrumClap: {
+        Biquad f = v->flt;
         const uint32_t burst = (uint32_t)(0.01f * SR);
-        float env;
-        if(v->n < 3 * burst) {
-            if(v->n % burst == 0) v->env_a = 1.0f; /* neuer Burst */
-            env = v->env_a;
-            v->env_a *= v->k_a;
-        } else {
-            env = v->env_b;
-            v->env_b *= v->k_b;
+        uint32_t t = v->n;
+        for(size_t i = 0; i < n; i++, t++, nz += stride) {
+            float env;
+            if(t < 3 * burst) {
+                if(t % burst == 0) env_a = 1.0f; /* neuer Burst */
+                env = env_a;
+                env_a *= k_a;
+            } else {
+                env = env_b;
+                env_b *= k_b;
+            }
+            mix[i] += bq_run(&f, *nz) * env * 1.6f * amp;
         }
-        y = bq_run(&v->flt, noise_next(e)) * env * 1.6f;
+        v->flt = f;
         break;
     }
     }
-    v->n++;
-    if(v->n >= v->len) v->active = false;
-    return y * v->amp;
+    v->env_a = env_a;
+    v->env_b = env_b;
+    v->ph = ph;
+    v->n += n;
+    if(ends) v->active = false;
 }
 
 /* ------------------------------------------------------------------ Synth */
@@ -428,7 +498,7 @@ static void synth_note_on(MsEngine* e, uint8_t note, uint8_t key, bool legato, b
     if(pluck) v->env = 1.0f;
 }
 
-static void synth_note_off(MsEngine* e, uint8_t key) {
+static MS_COLD void synth_note_off(MsEngine* e, uint8_t key) {
     for(size_t i = 0; i < MS_SYNTH_VOICES; i++) {
         SynthVoice* v = &e->syn[i];
         if(v->active && v->key == key && v->stage != StageRelease) {
@@ -438,14 +508,9 @@ static void synth_note_off(MsEngine* e, uint8_t key) {
     }
 }
 
-typedef struct {
-    float atk_inc, dec_k, sus, rel_k;
-    float glide_k; /* Anteil je Sample, um den die Tonhoehe zum Ziel gleitet */
-    float pluck_k; /* Ausklingen des Chaos-Tons */
-    uint8_t wave;
-} EnvCoeffs;
-
-static float synth_sample(SynthVoice* v, const EnvCoeffs* c, const MsEngine* e) {
+/* wave ist beim Aufruf eine Konstante: der Compiler baut je Wellenform eine eigene Schleife */
+static inline __attribute__((always_inline)) float
+    synth_sample(SynthVoice* v, const EnvCoeffs* c, const MsEngine* e, uint8_t wave) {
     if(v->dt != v->dt_target) {
         v->dt += (v->dt_target - v->dt) * c->glide_k;
         const float diff = v->dt_target - v->dt;
@@ -483,7 +548,7 @@ static float synth_sample(SynthVoice* v, const EnvCoeffs* c, const MsEngine* e) 
         }
     const float p = v->ph, dt = v->dt;
     float x;
-    switch(c->wave) {
+    switch(wave) {
     case MsWaveSine:
         x = sine_lookup(e, p);
         break;
@@ -508,6 +573,32 @@ static float synth_sample(SynthVoice* v, const EnvCoeffs* c, const MsEngine* e) 
     v->ph += dt;
     if(v->ph >= 1.0f) v->ph -= 1.0f;
     return x * v->env * 0.45f;
+}
+
+/* n Samples einer Synth-Stimme auf mix addieren */
+static MS_HOT void
+    synth_mix(const MsEngine* e, SynthVoice* voice, const EnvCoeffs* coeffs, float* mix, size_t n) {
+    SynthVoice v = *voice; /* lokale Kopien bleiben in Registern */
+    const EnvCoeffs c = *coeffs;
+    switch(c.wave) {
+    case MsWaveSine:
+        for(size_t i = 0; i < n && v.active; i++)
+            mix[i] += synth_sample(&v, &c, e, MsWaveSine);
+        break;
+    case MsWaveSquare:
+        for(size_t i = 0; i < n && v.active; i++)
+            mix[i] += synth_sample(&v, &c, e, MsWaveSquare);
+        break;
+    case MsWaveSaw:
+        for(size_t i = 0; i < n && v.active; i++)
+            mix[i] += synth_sample(&v, &c, e, MsWaveSaw);
+        break;
+    default:
+        for(size_t i = 0; i < n && v.active; i++)
+            mix[i] += synth_sample(&v, &c, e, MsWaveTriangle);
+        break;
+    }
+    *voice = v;
 }
 
 /* ------------------------------------------------------------------ Sequencer */
@@ -543,7 +634,7 @@ static void chaos_mutate(MsEngine* e) {
 }
 
 /* ------------------------------------------------------------------ MIDI OUT */
-static void midi_out(MsEngine* e, uint8_t a, uint8_t b, uint8_t c, size_t n) {
+static MS_COLD void midi_out(MsEngine* e, uint8_t a, uint8_t b, uint8_t c, size_t n) {
     if(!e->midi) return;
     const uint8_t m[3] = {a, b, c};
     ms_midi_send(e->midi, e->pos, m, n);
@@ -553,7 +644,7 @@ static void midi_note(MsEngine* e, uint8_t ch, uint8_t note, bool on) {
     midi_out(e, (uint8_t)((on ? 0x90u : 0x80u) | ch), note, on ? MIDI_VEL : 0, 3);
 }
 
-static void midi_seq_off(MsEngine* e) {
+static MS_COLD void midi_seq_off(MsEngine* e) {
     if(e->seq_out != MS_NO_NOTE) midi_note(e, e->p->midi_ch & 15u, e->seq_out, false);
     e->seq_out = MS_NO_NOTE;
 }
@@ -584,7 +675,7 @@ static void seq_start(MsEngine* e, int8_t first_step) {
     e->playing = true;
 }
 
-static void seq_do_step(MsEngine* e) {
+static MS_COLD void seq_do_step(MsEngine* e) {
     const int8_t s = e->step;
     static const DrumType map[4] = {DrumKick, DrumSnare, DrumHat, DrumClap};
     if(s ==
@@ -787,7 +878,7 @@ static void midi_input(MsEngine* e) {
 }
 
 /* ------------------------------------------------------------------ Render */
-static void handle_events(MsEngine* e) {
+static MS_COLD void handle_events(MsEngine* e) {
     MsEvent ev;
     e->pos = e->blk_pos;
     if(e->midi) midi_input(e);
@@ -988,7 +1079,7 @@ static void rf_process(MsEngine* e) {
 }
 
 /* Chaos-Auswertung je Block: IR- und Funksignale erkennen, Funkaktivitaet oeffnet das Filter */
-static float chaos_block(MsEngine* e, size_t n) {
+static MS_COLD float chaos_block(MsEngine* e, size_t n) {
     MsParams* p = e->p;
     e->now += n;
     if(!p->chaos_on) {
@@ -1037,21 +1128,42 @@ static float chaos_block(MsEngine* e, size_t n) {
     return e->rf_act * ((float)p->chaos_depth / 127.0f);
 }
 
-static void render_block(MsEngine* e, uint8_t* out, size_t n) {
+static inline bool ms_tiny(float x) {
+    return x < 1e-9f && x > -1e-9f;
+}
+
+/* Delay aus: Puffer nach und nach leeren */
+static void dly_clear(MsEngine* e, int16_t* dly, size_t n) {
+    for(size_t k = 0; k < n; k++)
+        dly[(e->dly_w + k) & DLY_MASK] = 0;
+    e->dly_clean += n;
+}
+
+static MS_HOT void render_block(MsEngine* e, uint8_t* out, size_t n) {
     MsParams* p = e->p;
     const float rf_open = chaos_block(e, n);
     /* Hüllkurven-Koeffizienten (Potis wirken live) */
-    EnvCoeffs c;
-    const float a = (float)p->attack / 127.0f, d = (float)p->decay / 127.0f,
-                r = (float)p->release / 127.0f;
-    c.atk_inc = 1.0f / ((0.003f + a * a * 1.5f) * SR);
-    c.dec_k = ms_expf(-1.0f / ((0.05f + d * d * 1.5f) * SR / 4.0f));
-    c.sus = (float)p->sustain / 127.0f;
-    c.rel_k = ms_expf(-1.0f / ((0.02f + r * r * 2.5f) * SR / 4.0f));
-    c.wave = p->wave;
-    const float gl = (float)p->glide / 127.0f;
-    c.glide_k = p->glide ? 1.0f - ms_expf(-1.0f / ((0.005f + gl * gl * 0.6f) * SR)) : 1.0f;
-    c.pluck_k = ms_expf(-1.0f / (0.12f * SR));
+    RenderCoeffs* co = &e->co;
+    const uint8_t attack = p->attack, decay = p->decay, sustain = p->sustain, release = p->release,
+                  glide = p->glide, resonance = p->resonance, crush = p->crush;
+    if(!co->valid || co->attack != attack || co->decay != decay || co->sustain != sustain ||
+       co->release != release || co->glide != glide) {
+        const float a = (float)attack / 127.0f, d = (float)decay / 127.0f,
+                    r = (float)release / 127.0f;
+        co->env.atk_inc = 1.0f / ((0.003f + a * a * 1.5f) * SR);
+        co->env.dec_k = ms_expf(-1.0f / ((0.05f + d * d * 1.5f) * SR / 4.0f));
+        co->env.sus = (float)sustain / 127.0f;
+        co->env.rel_k = ms_expf(-1.0f / ((0.02f + r * r * 2.5f) * SR / 4.0f));
+        const float gl = (float)glide / 127.0f;
+        co->env.glide_k = glide ? 1.0f - ms_expf(-1.0f / ((0.005f + gl * gl * 0.6f) * SR)) : 1.0f;
+        co->env.pluck_k = ms_expf(-1.0f / (0.12f * SR));
+        co->attack = attack;
+        co->decay = decay;
+        co->sustain = sustain;
+        co->release = release;
+        co->glide = glide;
+    }
+    co->env.wave = p->wave;
     /* ENV MOD: lauteste Synth-Stimme (Stand vom letzten Block) oeffnet das Filter, wie beim 303 */
     float env_now = 0.0f;
     for(size_t v = 0; v < MS_SYNTH_VOICES; v++)
@@ -1063,13 +1175,17 @@ static void render_block(MsEngine* e, uint8_t* out, size_t n) {
     float fpos =
         (float)p->filter / 127.0f * (1.0f - 0.45f * em) + rf_open * 0.7f + em * env_now * 0.9f;
     if(fpos > 1.0f) fpos = 1.0f;
-    float fc = 60.0f * powf(2.0f, fpos * 7.4f);
-    if(fc > 0.42f * SR) fc = 0.42f * SR;
-    const float q = 0.6f + ((float)p->resonance / 127.0f) * 9.0f;
-    const float g = ms_tanf(PI_F * fc / SR), k = 1.0f / q;
-    e->svf_a1 = 1.0f / (1.0f + g * (g + k));
-    e->svf_a2 = g * e->svf_a1;
-    e->svf_a3 = g * e->svf_a2;
+    if(!co->valid || co->fpos != fpos || co->resonance != resonance) {
+        float fc = 60.0f * powf(2.0f, fpos * 7.4f);
+        if(fc > 0.42f * SR) fc = 0.42f * SR;
+        const float q = 0.6f + ((float)resonance / 127.0f) * 9.0f;
+        const float g = ms_tanf(PI_F * fc / SR), k = 1.0f / q;
+        e->svf_a1 = 1.0f / (1.0f + g * (g + k));
+        e->svf_a2 = g * e->svf_a1;
+        e->svf_a3 = g * e->svf_a2;
+        co->fpos = fpos;
+        co->resonance = resonance;
+    }
     const float vol = ((float)p->volume / 127.0f) * 0.9f;
     const bool ext = p->midi_sync == MsSyncFollow && p->midi_clock_in && e->ext_t > 0.0f;
     if(ext) { /* Tempo der externen Clock, BPM nur zur Anzeige */
@@ -1080,23 +1196,33 @@ static void render_block(MsEngine* e, uint8_t* out, size_t n) {
     const bool clk_send = e->midi && p->midi_sync == MsSyncSend;
     const uint32_t clk_len = step_samples(p->bpm); /* gerades Raster fuer die Clock (ohne Swing) */
     /* Effekte: DRIVE, DELAY (taktsynchron), CRUSH */
-    const float drive = 1.0f + ((float)p->drive / 127.0f) * ((float)p->drive / 127.0f) * 12.0f;
+    const uint8_t drive_p = p->drive;
+    const float drive = 1.0f + ((float)drive_p / 127.0f) * ((float)drive_p / 127.0f) * 12.0f;
     static const uint8_t dly_steps[MS_DLY_TIMES] = {0, 1, 2, 3, 4};
+    int16_t* const dly = e->dly; /* einmal je Block: die Oberflaeche darf den Puffer abmelden */
     uint32_t dly_d = 0;
-    if(e->dly && p->dly_time > 0 && p->dly_time < MS_DLY_TIMES) {
+    if(dly && p->dly_time > 0 && p->dly_time < MS_DLY_TIMES) {
         dly_d = step_samples(p->bpm) * dly_steps[p->dly_time];
         if(dly_d > DLY_N - 1u) dly_d = DLY_N - 1u;
     }
     const float dly_fb = ((float)p->dly_fb / 127.0f) * 0.85f;
     const float dly_mix = (float)p->dly_mix / 127.0f;
     /* CRUSH: ab 1 sofort hoerbar (5 Bit), bis 1 Bit und Abtastrate / 16 */
-    const float cr = (float)p->crush / 127.0f;
-    const uint8_t crush_hold = (uint8_t)(1.0f + cr * cr * 15.0f);
-    const float crush_q = p->crush ? 16.0f * powf(2.0f, -4.0f * cr) : 0.0f;
+    if(!co->valid || co->crush != crush) {
+        const float cr = (float)crush / 127.0f;
+        co->crush_hold = (uint8_t)(1.0f + cr * cr * 15.0f);
+        co->crush_q = crush ? 16.0f * powf(2.0f, -4.0f * cr) : 0.0f;
+        co->crush = crush;
+    }
+    co->valid = true;
     /* SWING: gerade Schritte laenger, ungerade kuerzer (bis 2:1, Triolen-Shuffle) */
     const uint32_t swing_add = (e->step_len * p->swing) / 381u;
 
-    for(size_t i = 0; i < n; i++) {
+    /* Der Block zerfaellt in Abschnitte: Schritte, Notenenden und Clocks passieren nur am Anfang eines Abschnitts,
+     * dazwischen rechnet jede Stimme und jede Stufe ihre eigene kurze Schleife. */
+    float mix[MS_BLOCK];
+    float nz[MS_BLOCK * 2]; /* Rauschen fuer alle Rausch-Stimmen des Abschnitts */
+    for(size_t i = 0; i < n;) {
         e->pos = e->blk_pos + (uint32_t)i;
         if(e->playing) {
             if(e->countdown == 0) {
@@ -1129,47 +1255,121 @@ static void render_block(MsEngine* e, uint8_t* out, size_t n) {
         }
         if(e->chaos_gate && --e->chaos_gate == 0) synth_note_off(e, KEY_CHAOS);
         if(e->prev_gate && --e->prev_gate == 0) synth_note_off(e, KEY_PREV);
-        float s = 0.0f;
-        for(size_t v = 0; v < MS_DRUM_VOICES; v++)
-            if(e->drums[v].active) s += drum_sample(e, &e->drums[v]);
-        for(size_t v = 0; v < MS_SYNTH_VOICES; v++)
-            if(e->syn[v].active) s += synth_sample(&e->syn[v], &c, e);
-        /* Filter */
-        const float v3 = s - e->svf_ic2;
-        const float v1 = e->svf_a1 * e->svf_ic1 + e->svf_a2 * v3;
-        const float v2 = e->svf_ic2 + e->svf_a2 * e->svf_ic1 + e->svf_a3 * v3;
-        e->svf_ic1 = 2.0f * v1 - e->svf_ic1;
-        e->svf_ic2 = 2.0f * v2 - e->svf_ic2;
-        s = v2;
-        if(p->drive) { /* Uebersteuerung mit Pegelausgleich */
-            const float x = s * drive;
-            s = (x / (1.0f + (x < 0.0f ? -x : x))) * (1.6f / (1.0f + 0.04f * drive));
+        /* Samples bis zum naechsten Ereignis */
+        size_t m = n - i;
+        const bool playing = e->playing;
+        if(playing) {
+            m = MIN(m, e->countdown + 1u);
+            if(e->seq_gate) m = MIN(m, e->seq_gate);
+        }
+        if(clk_send) m = MIN(m, e->clk_phase < clk_len ? (clk_len - e->clk_phase + 5u) / 6u : 1u);
+        if(e->chaos_gate) m = MIN(m, e->chaos_gate);
+        if(e->prev_gate) m = MIN(m, e->prev_gate);
+        size_t noisy = 0; /* endet eine Rausch-Stimme, endet der Abschnitt (gleiche Rauschfolge) */
+        for(size_t v = 0; v < MS_DRUM_VOICES; v++) {
+            const DrumVoice* d = &e->drums[v];
+            if(!d->active || !drum_noisy(d)) continue;
+            noisy++;
+            m = MIN(m, d->n < d->len ? d->len - d->n : 1u);
+        }
+        if(noisy) m = MIN(m, COUNT_OF(nz) / noisy);
+        /* Zaehler ueber die uebrigen m - 1 Samples weiterstellen */
+        const uint32_t skip = (uint32_t)m - 1u;
+        if(playing) {
+            e->countdown -= skip;
+            if(e->seq_gate) e->seq_gate -= skip;
+        }
+        if(clk_send) e->clk_phase += 6u * skip;
+        if(e->chaos_gate) e->chaos_gate -= skip;
+        if(e->prev_gate) e->prev_gate -= skip;
+
+        /* Stimmen */
+        for(size_t k = 0; k < noisy * m; k++)
+            nz[k] = noise_next(e);
+        memset(mix, 0, m * sizeof(float));
+        size_t nz_i = 0;
+        bool silent = true;
+        for(size_t v = 0; v < MS_DRUM_VOICES; v++) {
+            DrumVoice* d = &e->drums[v];
+            if(!d->active) continue;
+            silent = false;
+            drum_mix(e, d, mix, m, &nz[nz_i], noisy);
+            if(drum_noisy(d)) nz_i++;
+        }
+        for(size_t v = 0; v < MS_SYNTH_VOICES; v++) {
+            if(!e->syn[v].active) continue;
+            synth_mix(e, &e->syn[v], &co->env, mix, m);
+            silent = false;
+        }
+        /* Stille: keine Stimme, Filter ausgeklungen, kein Delay/Crush -> Ruhepegel ohne Rechnen */
+        if(silent && !dly_d && !crush && ms_tiny(e->svf_ic1) && ms_tiny(e->svf_ic2)) {
+            e->svf_ic1 = 0.0f;
+            e->svf_ic2 = 0.0f;
+            memset(&out[i], 128, m);
+            if(dly && e->dly_clean < DLY_N) dly_clear(e, dly, m);
+            e->dly_w += m;
+            i += m;
+            continue;
+        }
+
+        { /* Filter */
+            const float a1 = e->svf_a1, a2 = e->svf_a2, a3 = e->svf_a3;
+            float ic1 = e->svf_ic1, ic2 = e->svf_ic2;
+            for(size_t k = 0; k < m; k++) {
+                const float v3 = mix[k] - ic2;
+                const float v1 = a1 * ic1 + a2 * v3;
+                const float v2 = ic2 + a2 * ic1 + a3 * v3;
+                ic1 = 2.0f * v1 - ic1;
+                ic2 = 2.0f * v2 - ic2;
+                mix[k] = v2;
+            }
+            e->svf_ic1 = ic1;
+            e->svf_ic2 = ic2;
+        }
+        if(drive_p) { /* Uebersteuerung mit Pegelausgleich */
+            const float make = 1.6f / (1.0f + 0.04f * drive);
+            for(size_t k = 0; k < m; k++) {
+                const float x = mix[k] * drive;
+                mix[k] = (x / (1.0f + (x < 0.0f ? -x : x))) * make;
+            }
         }
         if(dly_d) {
-            const float d = (float)e->dly[(e->dly_w - dly_d) & DLY_MASK] * (1.0f / 8192.0f);
-            e->dly_lp += (d - e->dly_lp) * 0.45f; /* Hoehen in der Rueckkopplung leicht daempfen */
-            float wv = s + e->dly_lp * dly_fb;
-            if(wv > 3.9f) wv = 3.9f;
-            if(wv < -3.9f) wv = -3.9f;
-            e->dly[e->dly_w & DLY_MASK] = (int16_t)(wv * 8192.0f);
-            s += d * dly_mix;
-        } else if(e->dly) {
-            e->dly[e->dly_w & DLY_MASK] = 0;
-        }
-        e->dly_w++;
-        if(p->crush) { /* Abtastrate und Aufloesung reduzieren */
-            if(++e->crush_cnt >= crush_hold) {
-                e->crush_cnt = 0;
-                e->crush_hold = floorf(s * crush_q + 0.5f) / crush_q;
+            float lp = e->dly_lp;
+            for(size_t k = 0; k < m; k++) {
+                const uint32_t w = e->dly_w + (uint32_t)k;
+                const float d = (float)dly[(w - dly_d) & DLY_MASK] * (1.0f / 8192.0f);
+                lp += (d - lp) * 0.45f; /* Hoehen in der Rueckkopplung leicht daempfen */
+                float wv = mix[k] + lp * dly_fb;
+                if(wv > 3.9f) wv = 3.9f;
+                if(wv < -3.9f) wv = -3.9f;
+                dly[w & DLY_MASK] = (int16_t)(wv * 8192.0f);
+                mix[k] += d * dly_mix;
             }
-            s = e->crush_hold;
+            e->dly_lp = lp;
+            e->dly_clean = 0;
+        } else if(dly && e->dly_clean < DLY_N) {
+            dly_clear(e, dly, m);
         }
-        s *= vol;
-        /* weiche Begrenzung */
-        if(s > 3.0f) s = 3.0f;
-        if(s < -3.0f) s = -3.0f;
-        s = s * (27.0f + s * s) / (27.0f + 9.0f * s * s);
-        out[i] = (uint8_t)(128.0f + s * 127.0f);
+        e->dly_w += m;
+        if(crush) { /* Abtastrate und Aufloesung reduzieren */
+            const float cq = co->crush_q;
+            for(size_t k = 0; k < m; k++) {
+                if(++e->crush_cnt >= co->crush_hold) {
+                    e->crush_cnt = 0;
+                    e->crush_hold = floorf(mix[k] * cq + 0.5f) / cq;
+                }
+                mix[k] = e->crush_hold;
+            }
+        }
+        for(size_t k = 0; k < m; k++) {
+            float s = mix[k] * vol;
+            /* weiche Begrenzung */
+            if(s > 3.0f) s = 3.0f;
+            if(s < -3.0f) s = -3.0f;
+            s = s * (27.0f + s * s) / (27.0f + 9.0f * s * s);
+            out[i + k] = (uint8_t)(128.0f + s * 127.0f);
+        }
+        i += m;
     }
 }
 
@@ -1179,7 +1379,9 @@ static int32_t render_thread(void* context) {
     while(e->thread_run) {
         const uint32_t used = e->rb_w - e->rb_r;
         if(MS_RB_SIZE - used < MS_BLOCK) {
-            furi_delay_tick(1);
+            /* schlafen, bis ein Block frei ist (statt jede Millisekunde nachzusehen) */
+            const uint32_t missing = MS_BLOCK - (MS_RB_SIZE - used);
+            furi_delay_tick(MAX(1u, missing * 1000u / MS_SAMPLE_RATE));
             continue;
         }
         e->blk_pos = e->rb_w;
@@ -1204,7 +1406,7 @@ static int32_t render_thread(void* context) {
 }
 
 /* ------------------------------------------------------------------ Interrupt */
-static void audio_isr(void* context) {
+static MS_HOT void audio_isr(void* context) {
     MsEngine* e = context;
     TIM_TypeDef* tim = (e->out == MsOutputShield) ? TIM1 : TIM16;
     if(!LL_TIM_IsActiveFlag_UPDATE(tim)) return;
@@ -1263,10 +1465,8 @@ MsEngine* ms_engine_alloc(MsParams* params, MsPattern* patterns) {
         e->sine[i] = ms_sinf(2.0f * PI_F * (float)i / (float)SINE_N);
     }
     e->ir_dec = infrared_alloc_decoder();
-    e->dly = malloc(DLY_N * sizeof(int16_t));
-    memset(e->dly, 0, DLY_N * sizeof(int16_t));
     e->queue = furi_message_queue_alloc(32, sizeof(MsEvent));
-    e->thread = furi_thread_alloc_ex("MsAudio", 3072, render_thread, e);
+    e->thread = furi_thread_alloc_ex("MsAudio", 2560, render_thread, e);
     furi_thread_set_priority(e->thread, FuriThreadPriorityHigh);
     return e;
 }
@@ -1281,6 +1481,24 @@ void ms_engine_free(MsEngine* e) {
     if(e->ir_dec) infrared_free_decoder(e->ir_dec);
     free(e->dly);
     free(e);
+}
+
+/* malloc bricht auf dem Flipper bei Speichermangel mit einem Absturz ab, deshalb vorher fragen.
+ * MEM_RESERVE bleibt frei fuer Dateidialog und Log. */
+static bool mem_ok(size_t n) {
+    return memmgr_heap_get_max_free_block() > n + 64u && memmgr_get_free_heap() > n + MEM_RESERVE;
+}
+
+bool ms_engine_delay(MsEngine* e) {
+    if(e->dly) return true;
+    const size_t size = DLY_N * sizeof(int16_t);
+    if(!mem_ok(size)) return false;
+    int16_t* d = malloc(size);
+    memset(d, 0, size);
+    e->dly_clean = DLY_N;
+    __DMB();
+    e->dly = d;
+    return true;
 }
 
 bool ms_engine_start(MsEngine* e, MsOutput output) {
@@ -1539,8 +1757,17 @@ const char* ms_engine_load_sample(MsEngine* e, uint8_t track, const char* path) 
         if(used + out_len + 1u > MS_SMP_BUDGET) {
             err = "Sample memory full";
         } else {
-            data = malloc(out_len + 1u); /* +1: Schutz-Sample fuer die Interpolation */
-            if(!data) err = "Not enough memory";
+            if(!mem_ok(out_len + 1u) && e->dly && (!p->dly_time || !p->dly_mix)) {
+                /* unhoerbares Delay gibt seinen Speicher ab */
+                int16_t* d = e->dly;
+                e->dly = NULL;
+                furi_delay_ms(40);
+                free(d);
+            }
+            if(mem_ok(out_len + 1u))
+                data = malloc(out_len + 1u); /* +1: Schutz-Sample fuer die Interpolation */
+            else
+                err = "Not enough memory";
         }
         /* Durchgang 1: Spitzenwert (Normalisieren auf volle 8 Bit) */
         float peak = 0.0f;
