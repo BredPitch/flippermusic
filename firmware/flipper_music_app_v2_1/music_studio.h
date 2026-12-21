@@ -112,6 +112,8 @@ typedef struct {
     volatile uint8_t midi_ch; /* Synth-Kanal 0..15 (Anzeige 1..16), Drums immer Kanal 10 */
     volatile uint8_t midi_sync; /* MsSyncSend: Flipper sendet Clock, MsSyncFollow: folgt der Clock */
     volatile bool midi_clock_in; /* von der Engine: externe Clock laeuft gerade */
+    /* Aufnahme (App 2.5): bei laufendem Pattern schreibt auch MIDI IN ins Pattern */
+    volatile bool rec;
 } MsParams;
 
 enum {
@@ -211,8 +213,9 @@ int8_t ms_engine_current_step(MsEngine* engine); /* -1 = gestoppt */
 bool ms_engine_is_playing(MsEngine* engine);
 uint32_t ms_engine_underruns(MsEngine* engine);
 void ms_engine_set_midi(MsEngine* engine, MsMidi* midi); /* NULL = ohne MIDI */
-int8_t ms_engine_record_step(
-    MsEngine* engine); /* Aufnahme: auf welchen Schritt ein Anschlag jetzt faellt */
+/* Aufnahme: auf welchen Schritt ein Anschlag faellt, der vor ago_ms Millisekunden hoerbar gewesen waere
+ * (gleicht die Entprellzeit der Shield-Taster aus); -1 = Pattern laeuft nicht */
+int8_t ms_engine_record_step(MsEngine* engine, uint32_t ago_ms);
 /* Sample von der SD-Karte (WAV, PCM 8/16 Bit, mono/stereo, beliebige Rate) auf eine Drum-Spur laden.
  * Gibt eine kurze Fehlermeldung zurueck oder NULL bei Erfolg. path NULL = Sample entfernen. */
 const char* ms_engine_load_sample(MsEngine* engine, uint8_t track, const char* path);

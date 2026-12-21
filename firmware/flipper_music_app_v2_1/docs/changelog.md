@@ -1,3 +1,6 @@
+v2.5:
+Patterns and settings are saved when you leave the app, record from the SOUND menu, incoming MIDI notes are recorded, pad mode turns the shield buttons into drum and note pads
+
 v2.4:
 MIDI in and out through the shield's J3 header with a simple DIY cable: send clock, start/stop and notes, or follow an external clock; play the synth and drums from outside, switch patterns with program change, control filter and envelope with CC
 

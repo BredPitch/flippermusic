@@ -1,4 +1,18 @@
-# Music Studio 2.4 für Flipper Zero (mit Chaos-Modus und MIDI)
+# Music Studio 2.5 für Flipper Zero (mit Chaos-Modus und MIDI)
+
+> **Neu in 2.5 (21.12.2026):**
+> - **Sitzung wird gespeichert:** Beim Beenden schreibt die App Pattern A/B und die Einstellungen (Klang, KIT, FX, Tempo,
+>   Pattern-Modus, MIDI, gewählte Samples) nach `apps_data/music_studio/session.mss` und lädt sie beim nächsten Start.
+>   Fehlt die Datei, startet das Demo-Pattern. Nicht gespeichert: REC, Pad-Modus, Chaos an/aus. Neu im SOUND-Menü: *Clear pattern*.
+> - **REC ohne Shield:** SOUND → *Record* on/off (wie der REC-Taster).
+> - **MIDI wird mit aufgenommen:** Bei REC und laufendem Pattern schreiben Noten auf dem Synth-Kanal und Drums auf Kanal 10
+>   in das Pattern, auf den Schritt, der beim Empfang hörbar war. Live gespielte Drums gehen jetzt auch per MIDI raus.
+> - **Pad-Modus:** SHIFT + REC (oder SOUND → *Shield buttons* pads). Dann spielen PLAY, REC und CHAOS:
+>   auf der SYNTH-Seite Grundton, Quinte und Oktave der gewählten Note (Pfeiltasten wählen den Grundton, Note klingt,
+>   solange der Taster gedrückt ist); auf allen anderen Seiten Kick, Snare und die Spur unter dem Cursor (DRUMS) bzw.
+>   die gewählte Drum (KIT), sonst HiHat. Mit SHIFT: PLAY = Start/Stop, REC = Pad-Modus aus, CHAOS = Aufnahme an/aus.
+>   Kopfzeile zeigt PAD. Bei REC werden die Pads aufgenommen; die Entprellzeit der Taster (40–60 ms) wird dabei herausgerechnet.
+>   Die Taster selbst reagieren wegen der Entprellung etwa 50 ms verzögert.
 
 > **Neu in 2.4 (21.12.2026): MIDI über J3** mit einem Kabel, in dem die Bauteile stecken; Bauanleitung in
 > `hardware/midi_kabel/MIDI_KABEL.md`. MIDI OUT an J3 Pin 5 (PB6, USART 31.250 Baud), MIDI IN an J3 Pin 3 (PA14, Software-UART).

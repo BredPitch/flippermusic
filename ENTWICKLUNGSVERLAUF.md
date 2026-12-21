@@ -157,6 +157,15 @@ Bericht: `hardware/fertigung/LEITERPLATTEN_ANBIETER.md`
   - Gerät: MIDI an plus Abspielen ohne Aussetzer.
   - **Offen:** Datenübertragung über Kabel bzw. eine Brücke von J3 Pin 5 nach Pin 3, ein gebautes Kabel, Test am Ableton Move.
 
+### 2.12 Aufnahme, Pads und Speichern (21.12.2026, App 2.5)
+- **Frage des Nutzers:** Wo landen Aufnahmen? Bis 2.4 nur im Arbeitsspeicher, beim Beenden weg.
+  Jetzt `apps_data/music_studio/session.mss` (458 Byte, Felder nur hinten anhängen, Werte werden beim Laden begrenzt).
+- REC auch im SOUND-Menü; MIDI IN nimmt bei REC auf; Live-Drums gehen per MIDI raus.
+- **Pad-Modus** (Wunsch: Drums/Synth über die Shield-Taster spielen): SHIFT + REC. Belegung hängt von der Seite ab, die normalen
+  Tasterfunktionen liegen dann auf SHIFT. Am Gerät nur über das Menü geprüft, die Taster selbst noch nicht.
+- **Geprüft:** PC-Test `miditest.c` Teil 4 (Snare früh in Schritt 5 → Schritt 5, Note spät in Schritt 6 → Schritt 7, sonst nichts
+  verändert; Live-Clap Note-On/-Off). Gerät: Sitzung gespeichert (458 Byte) und nach Neustart geladen (130 BPM), freier Heap mit App 51 KB.
+
 ---
 
 ## 3. Aktueller Stand (was gilt)
@@ -166,7 +175,7 @@ Bericht: `hardware/fertigung/LEITERPLATTEN_ANBIETER.md`
 | Platine | **Rev 2.5**, 70 × 56 mm | `hardware/music_shield_v2_5/` |
 | Zubehör | **Theremin-Add-on Rev 1.0**, 70 × 38 mm | `hardware/theremin_addon/` |
 | Fertigungsdaten | `music_shield_rev2_5_gerber.zip`, `theremin_addon_rev1_0_gerber.zip` | `hardware/fertigung/` |
-| App | **Music Studio 2.4** (DRUMS, SYNTH, KIT, FX, SOUND, CHAOS, MIDI über J3) | `firmware/flipper_music_app_v2_1/` |
+| App | **Music Studio 2.5** (DRUMS, SYNTH, KIT, FX, SOUND, CHAOS, MIDI über J3, Pad-Modus, Sitzung speichern) | `firmware/flipper_music_app_v2_1/` |
 | MIDI-Kabel | Bauteile im Kabel, steckt auf J3 | `hardware/midi_kabel/` |
 | Emulator | Klanglabor (App 2.1 als WebAssembly) | `hardware/web/klanglabor.html` |
 | Archiv | Rev 1.x, 2.2, 2.3, 2.4, CHAOS-/THEREMIN-Vorschläge, App 1 und 2.0 | übrige Ordner |

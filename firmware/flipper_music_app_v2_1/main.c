@@ -20,12 +20,14 @@
 #include <notification/notification_messages.h>
 #include "ms_math.h"
 #include <stdio.h>
+#include <stddef.h>
 #include <lib/infrared/encoder_decoder/infrared.h>
 #include <dialogs/dialogs.h>
 #include <storage/storage.h>
 #include "music_studio_icons.h"
 
-#define SAMPLE_DIR EXT_PATH("apps_data/music_studio/samples")
+#define SAMPLE_DIR   EXT_PATH("apps_data/music_studio/samples")
+#define SESSION_PATH EXT_PATH("apps_data/music_studio/session.mss")
 
 typedef enum {
     PageDrums,
@@ -77,6 +79,9 @@ typedef enum {
     ItemTempo,
     ItemPattern,
     ItemCopy,
+    ItemClear,
+    ItemRec,
+    ItemPads,
     ItemFilter,
     ItemResonance,
     ItemAttack,
@@ -144,12 +149,18 @@ typedef struct {
     uint8_t kit_col;
     int8_t kit_load; /* Spur, fuer die der Dateidialog geoeffnet werden soll, -1 = keiner */
     char smp_name[MS_TRACKS - 1][14];
+    char smp_file[MS_TRACKS - 1]
+                 [64]; /* Dateiname im Sample-Ordner, wird mit der Sitzung gespeichert */
     char smp_last[64]; /* zuletzt gewaehlte Datei, Startpunkt fuer den naechsten Dialog */
     uint32_t sig_until;
     /* Chaos */
     MsChaos* chaos;
     MsMidi* midi;
     bool midi_on;
+    /* Pad-Modus: PLAY, REC und CHAOS am Shield spielen Drums bzw. Noten */
+    bool pads;
+    uint8_t pad_held[3]; /* je Taster gehaltene Note, MS_NO_NOTE = keine */
+    uint8_t pad_note; /* gerade klingende Pad-Note */
     NotificationApp* notif;
     uint8_t chaos_sel;
     int8_t fx_last_step;
@@ -222,13 +233,15 @@ static void toggle_play(App* app) {
 
 static void toggle_rec(App* app) {
     app->rec = !app->rec;
+    app->params.rec = app->rec; /* auch MIDI IN nimmt auf */
     ms_shield_set_rec_led(app->shield, app->rec);
     toast(app, app->rec ? "Record on" : "Record off");
 }
 
-/* Live-Anschlag auf Spur t; bei laufender Aufnahme wird er in das Pattern geschrieben */
-static void hit_track(App* app, uint8_t t, uint8_t note) {
-    const int8_t rs = app->rec ? ms_engine_record_step(app->engine) : -1;
+/* Live-Anschlag auf Spur t; bei laufender Aufnahme wird er in das Pattern geschrieben.
+ * ago_ms: so lange liegt der Druck schon zurueck (Entprellung der Shield-Taster) */
+static void hit_track(App* app, uint8_t t, uint8_t note, uint32_t ago_ms) {
+    const int8_t rs = app->rec ? ms_engine_record_step(app->engine, ago_ms) : -1;
     if(t < MS_TRACK_SYN) {
         ms_engine_send(app->engine, MsEvDrum, t, 0);
         if(rs >= 0) PAT(app)->steps[t][rs] = true;
@@ -236,6 +249,63 @@ static void hit_track(App* app, uint8_t t, uint8_t note) {
         PAT(app)->notes[rs] = note;
     }
 }
+
+/* ------------------------------------------------------------------ Pads */
+/* Taster werden 3 (PLAY, REC) bzw. 2 (CHAOS) Abfragen zu 20 ms entprellt: im Mittel liegt der Druck so lange zurueck */
+static const uint8_t pad_ago_ms[3] = {50, 50, 30};
+
+static void pad_release_all(App* app) {
+    for(size_t k = 0; k < 3; k++)
+        app->pad_held[k] = MS_NO_NOTE;
+    if(app->pad_note != MS_NO_NOTE) ms_engine_send(app->engine, MsEvNoteOff, 0, 0);
+    app->pad_note = MS_NO_NOTE;
+}
+
+static void set_pads(App* app, bool on) {
+    pad_release_all(app);
+    app->pads = on;
+    toast(app, on ? "Pads on, SHIFT+REC: off" : "Pads off");
+}
+
+static void pad_note_on(App* app, uint8_t k, uint8_t n) {
+    ms_engine_send(app->engine, MsEvNoteOn, n, 0);
+    app->pad_held[k] = n;
+    app->pad_note = n;
+    if(app->rec) hit_track(app, MS_TRACK_SYN, n, pad_ago_ms[k]);
+}
+
+/* SYNTH-Seite: Grundton, Quinte, Oktave (Grundton mit den Pfeiltasten waehlen).
+ * Sonst: Kick, Snare und die Spur unter dem Cursor (DRUMS) bzw. die gewaehlte Drum (KIT), sonst HiHat. */
+static void pad_down(App* app, uint8_t k) {
+    if(app->page == PageSynth) {
+        static const uint8_t interval[3] = {0, 7, 12};
+        pad_note_on(app, k, (uint8_t)CLAMP(app->note + interval[k], 96, 24));
+        return;
+    }
+    uint8_t t = k;
+    if(k == 2) {
+        const uint8_t sel = (app->page == PageKit) ? app->kit_row : app->cursor_track;
+        t = (sel >= 2 && sel < MS_TRACKS) ? sel : 2;
+    }
+    if(t < MS_TRACK_SYN)
+        hit_track(app, t, app->note, pad_ago_ms[k]);
+    else
+        pad_note_on(app, k, app->note);
+}
+
+static void pad_up(App* app, uint8_t k) {
+    const uint8_t n = app->pad_held[k];
+    if(n == MS_NO_NOTE) return;
+    app->pad_held[k] = MS_NO_NOTE;
+    if(n ==
+       app->pad_note) { /* nur loslassen, wenn kein spaeteres Pad die Stimme uebernommen hat */
+        ms_engine_send(app->engine, MsEvNoteOff, 0, 0);
+        app->pad_note = MS_NO_NOTE;
+    }
+}
+
+/* Pad-Modus: PLAY, REC und CHAOS spielen. Mit SHIFT: PLAY = Start/Stop, REC = Pads aus, CHAOS = Aufnahme */
+static void pads_buttons(App* app, const MsButtons* b);
 
 /* ------------------------------------------------------------------ Chaos */
 static void fx_off(App* app) {
@@ -391,7 +461,10 @@ static void input_drums(App* app, const InputEvent* ev) {
         ev->key == InputKeyOk && ev->type == InputTypePress && app->rec && !shift &&
         ms_engine_is_playing(app->engine)) {
         hit_track(
-            app, app->cursor_track, app->note); /* live einspielen: Zeitpunkt des Drucks zaehlt */
+            app,
+            app->cursor_track,
+            app->note,
+            0); /* live einspielen: Zeitpunkt des Drucks zaehlt */
     } else if(ev->key == InputKeyOk && ev->type == InputTypeShort) {
         const uint8_t t = app->cursor_track, s = app->cursor_step;
         if(shift) { /* SHIFT + OK: Spur leeren */
@@ -421,7 +494,7 @@ static void input_synth(App* app, const InputEvent* ev) {
         if(ev->type == InputTypePress) {
             app->note_held = true;
             ms_engine_send(app->engine, MsEvNoteOn, app->note, 0);
-            if(app->rec) hit_track(app, MS_TRACK_SYN, app->note);
+            if(app->rec) hit_track(app, MS_TRACK_SYN, app->note, 0);
         } else if(ev->type == InputTypeRelease) {
             app->note_held = false;
             ms_engine_send(app->engine, MsEvNoteOff, 0, 0);
@@ -495,7 +568,8 @@ static void input_sound(App* app, const InputEvent* ev) {
     const bool toggle_item =
         (it == ItemWave || it == ItemPots || it == ItemOutput || it == ItemPower ||
          it == ItemPattern || it == ItemCopy || it == ItemLight || it == ItemSaver ||
-         it == ItemMidi || it == ItemMidiClock);
+         it == ItemMidi || it == ItemMidiClock || it == ItemClear || it == ItemRec ||
+         it == ItemPads);
     if(toggle_item && ev->type != InputTypeShort) return;
     switch(it) {
     case ItemWave:
@@ -510,6 +584,22 @@ static void input_sound(App* app, const InputEvent* ev) {
     case ItemCopy:
         memcpy(&app->pats[1], &app->pats[0], sizeof(MsPattern));
         toast(app, "A copied to B");
+        break;
+    case ItemClear: {
+        MsPattern* pat = PAT(app);
+        for(size_t i = 0; i < MS_STEPS; i++) {
+            for(size_t t = 0; t < MS_TRACK_SYN; t++)
+                pat->steps[t][i] = false;
+            pat->notes[i] = MS_NO_NOTE;
+        }
+        toast(app, edit_index(app) ? "Pattern B cleared" : "Pattern A cleared");
+        break;
+    }
+    case ItemRec:
+        toggle_rec(app);
+        break;
+    case ItemPads:
+        set_pads(app, !app->pads);
         break;
     case ItemLight:
         app->light_always = !app->light_always;
@@ -710,6 +800,7 @@ static void input_kit(App* app, const InputEvent* ev) {
         } else if(p->smp_len[t]) {
             ms_engine_load_sample(app->engine, t, NULL);
             app->smp_name[t][0] = 0;
+            app->smp_file[t][0] = 0;
             toast(app, "Built-in sound");
             kit_preview(app);
         }
@@ -908,16 +999,44 @@ static void poll_shield(App* app) {
                       (b.chaos && !app->buttons_prev.chaos) ||
                       (b.shift != app->buttons_prev.shift);
     if(edge || (moved && app->pots_on)) shield_activity(app);
-    if(b.play && !app->buttons_prev.play) {
-        if(b.shift)
-            cycle_pattern(app, 1); /* SHIFT + PLAY: Pattern A -> B -> A+B */
-        else
-            toggle_play(app);
+    if(app->pads) {
+        pads_buttons(app, &b);
+    } else {
+        if(b.play && !app->buttons_prev.play) {
+            if(b.shift)
+                cycle_pattern(app, 1); /* SHIFT + PLAY: Pattern A -> B -> A+B */
+            else
+                toggle_play(app);
+        }
+        if(b.rec && !app->buttons_prev.rec) {
+            if(b.shift)
+                set_pads(app, true); /* SHIFT + REC: Pad-Modus */
+            else
+                toggle_rec(app);
+        }
+        if(b.chaos && !app->buttons_prev.chaos) toggle_chaos(app, b.shift);
     }
-    if(b.rec && !app->buttons_prev.rec) toggle_rec(app);
-    if(b.chaos && !app->buttons_prev.chaos) toggle_chaos(app, b.shift);
     app->shift_shield = b.shift;
     app->buttons_prev = b;
+}
+
+static void pads_buttons(App* app, const MsButtons* b) {
+    const MsButtons* o = &app->buttons_prev;
+    const bool down[3] = {b->play && !o->play, b->rec && !o->rec, b->chaos && !o->chaos};
+    const bool up[3] = {!b->play && o->play, !b->rec && o->rec, !b->chaos && o->chaos};
+    for(uint8_t k = 0; k < 3; k++) {
+        if(up[k]) pad_up(app, k);
+        if(!down[k]) continue;
+        if(!b->shift)
+            pad_down(app, k);
+        else if(k == 0)
+            toggle_play(app);
+        else if(k == 1)
+            set_pads(app, false);
+        else
+            toggle_rec(app);
+        if(!app->pads) return;
+    }
 }
 
 /* ------------------------------------------------------------------ Anzeige */
@@ -939,9 +1058,9 @@ static void draw_header(Canvas* c, App* app, const char* title) {
         canvas_draw_box(c, 97, 2, 2, 6);
         canvas_draw_box(c, 100, 2, 2, 6);
     }
-    if(app->params.chaos_on && !app->rec) {
+    if((app->params.chaos_on || app->pads) && !app->rec) {
         canvas_draw_frame(c, 105, 0, 23, 9);
-        canvas_draw_str(c, 107, 8, "CHS");
+        canvas_draw_str(c, app->pads ? 108 : 107, 8, app->pads ? "PAD" : "CHS");
     }
     if(app->rec) {
         canvas_draw_rbox(c, 105, 0, 23, 9, 2);
@@ -956,6 +1075,7 @@ static void draw_header(Canvas* c, App* app, const char* title) {
 static void draw_footer(Canvas* c, App* app, const char* text, const char* shift_text) {
     canvas_set_font(c, FontSecondary);
     const bool toast_on = app->toast_until && furi_get_tick() < app->toast_until;
+    if(app->pads) shift_text = "PLAY:run REC:off CHAOS:rec"; /* Pad-Modus: SHIFT-Belegung */
     const char* inv = toast_on ? app->toast :
                                  ((app->shift_shield && shift_text) ? shift_text : NULL);
     if(inv) {
@@ -1140,6 +1260,18 @@ static void draw_sound(Canvas* c, App* app) {
         case ItemCopy:
             strlcpy(label, "Copy A to B", sizeof(label));
             strlcpy(val, "OK", sizeof(val));
+            break;
+        case ItemClear:
+            strlcpy(label, "Clear pattern", sizeof(label));
+            strlcpy(val, "OK", sizeof(val));
+            break;
+        case ItemRec:
+            strlcpy(label, "Record", sizeof(label));
+            strlcpy(val, app->rec ? "on" : "off", sizeof(val));
+            break;
+        case ItemPads:
+            strlcpy(label, "Shield buttons", sizeof(label));
+            strlcpy(val, app->pads ? "pads" : "normal", sizeof(val));
             break;
         case ItemLight:
             strlcpy(label, "Display light", sizeof(label));
@@ -1638,6 +1770,7 @@ static void kit_load_sample(App* app) {
             base = base ? base + 1 : full;
             strlcpy(app->smp_name[t], base, sizeof(app->smp_name[t]));
             strlcpy(app->smp_last, base, sizeof(app->smp_last));
+            strlcpy(app->smp_file[t], base, sizeof(app->smp_file[t]));
             char* dot = strrchr(app->smp_name[t], '.');
             if(dot) *dot = 0;
             toast(app, "Sample loaded");
@@ -1646,6 +1779,177 @@ static void kit_load_sample(App* app) {
         furi_mutex_release(app->mutex);
     }
     furi_string_free(path);
+}
+
+/* ------------------------------------------------------------------ Sitzung speichern */
+/* Pattern A/B und Einstellungen in apps_data/music_studio/session.mss. Nur Bytes, kein Fuellbyte im Aufbau.
+ * Neue Felder nur hinten anhaengen: eine aeltere, kuerzere Datei laesst sie auf dem Startwert. */
+#define SESSION_MAGIC "MSS1"
+typedef struct {
+    char magic[4];
+    uint8_t steps[2][MS_TRACKS - 1][MS_STEPS];
+    uint8_t notes[2][MS_STEPS];
+    uint8_t filter, resonance, attack, release, decay, sustain, volume, wave, bpm;
+    uint8_t chaos_ir, chaos_rf, chaos_random, chaos_vibro, chaos_led, chaos_depth;
+    int8_t tune[MS_TRACKS - 1];
+    uint8_t ddecay[MS_TRACKS - 1];
+    uint8_t swing, glide, envmod, drive, crush, dly_time, dly_fb, dly_mix;
+    uint8_t pat_mode, midi_ch, midi_sync, midi_on;
+    uint8_t note, light_always, saver_sel;
+    char smp_file[MS_TRACKS - 1][64];
+} Session;
+
+static void session_from_app(App* app, Session* f) {
+    const MsParams* p = &app->params;
+    memcpy(f->magic, SESSION_MAGIC, 4);
+    for(size_t k = 0; k < 2; k++)
+        for(size_t i = 0; i < MS_STEPS; i++) {
+            for(size_t t = 0; t < MS_TRACK_SYN; t++)
+                f->steps[k][t][i] = app->pats[k].steps[t][i];
+            f->notes[k][i] = app->pats[k].notes[i];
+        }
+    f->filter = p->filter;
+    f->resonance = p->resonance;
+    f->attack = p->attack;
+    f->release = p->release;
+    f->decay = p->decay;
+    f->sustain = p->sustain;
+    f->volume = p->volume;
+    f->wave = p->wave;
+    f->bpm = p->bpm;
+    f->chaos_ir = p->chaos_ir;
+    f->chaos_rf = p->chaos_rf;
+    f->chaos_random = p->chaos_random;
+    f->chaos_vibro = p->chaos_vibro;
+    f->chaos_led = p->chaos_led;
+    f->chaos_depth = p->chaos_depth;
+    for(size_t t = 0; t < MS_TRACK_SYN; t++) {
+        f->tune[t] = p->tune[t];
+        f->ddecay[t] = p->ddecay[t];
+        memcpy(f->smp_file[t], app->smp_file[t], sizeof(f->smp_file[t]));
+    }
+    f->swing = p->swing;
+    f->glide = p->glide;
+    f->envmod = p->envmod;
+    f->drive = p->drive;
+    f->crush = p->crush;
+    f->dly_time = p->dly_time;
+    f->dly_fb = p->dly_fb;
+    f->dly_mix = p->dly_mix;
+    f->pat_mode = p->pat_mode;
+    f->midi_ch = p->midi_ch;
+    f->midi_sync = p->midi_sync;
+    f->midi_on = app->midi_on;
+    f->note = app->note;
+    f->light_always = app->light_always;
+    f->saver_sel = app->saver_sel;
+}
+
+static uint8_t v127(uint8_t v) {
+    return v > 127 ? 127 : v;
+}
+
+/* Werte begrenzen: eine beschaedigte Datei darf nichts Ungueltiges in die Engine bringen */
+static void session_to_app(App* app, const Session* f) {
+    MsParams* p = &app->params;
+    for(size_t k = 0; k < 2; k++)
+        for(size_t i = 0; i < MS_STEPS; i++) {
+            for(size_t t = 0; t < MS_TRACK_SYN; t++)
+                app->pats[k].steps[t][i] = f->steps[k][t][i] != 0;
+            const uint8_t n = f->notes[k][i];
+            app->pats[k].notes[i] = (n >= 24 && n <= 96) ? n : MS_NO_NOTE;
+        }
+    p->filter = v127(f->filter);
+    p->resonance = v127(f->resonance);
+    p->attack = v127(f->attack);
+    p->release = v127(f->release);
+    p->decay = v127(f->decay);
+    p->sustain = v127(f->sustain);
+    p->volume = v127(f->volume);
+    p->wave = f->wave % MsWaveCount;
+    p->bpm = (uint8_t)CLAMP(f->bpm, MS_BPM_MAX, MS_BPM_MIN);
+    p->chaos_ir = f->chaos_ir != 0;
+    p->chaos_rf = f->chaos_rf != 0;
+    p->chaos_random = f->chaos_random != 0;
+    p->chaos_vibro = f->chaos_vibro != 0;
+    p->chaos_led = f->chaos_led != 0;
+    p->chaos_depth = v127(f->chaos_depth);
+    for(size_t t = 0; t < MS_TRACK_SYN; t++) {
+        p->tune[t] = (int8_t)CLAMP(f->tune[t], 12, -12);
+        p->ddecay[t] = v127(f->ddecay[t]);
+        memcpy(app->smp_file[t], f->smp_file[t], sizeof(app->smp_file[t]));
+        app->smp_file[t][sizeof(app->smp_file[t]) - 1] = 0;
+    }
+    p->swing = v127(f->swing);
+    p->glide = v127(f->glide);
+    p->envmod = v127(f->envmod);
+    p->drive = v127(f->drive);
+    p->crush = v127(f->crush);
+    p->dly_time = f->dly_time > 4 ? 4 : f->dly_time;
+    p->dly_fb = v127(f->dly_fb);
+    p->dly_mix = v127(f->dly_mix);
+    p->pat_mode = f->pat_mode % MsPatModes;
+    p->midi_ch = f->midi_ch & 15u;
+    p->midi_sync = f->midi_sync ? MsSyncFollow : MsSyncSend;
+    app->midi_on = f->midi_on != 0;
+    app->note = (uint8_t)CLAMP(f->note, 96, 24);
+    app->light_always = f->light_always != 0;
+    app->saver_sel = f->saver_sel % SAVER_OPTS;
+}
+
+static void session_save(App* app) {
+    Session* f = malloc(sizeof(Session));
+    memset(f, 0, sizeof(Session));
+    session_from_app(app, f);
+    Storage* st = furi_record_open(RECORD_STORAGE);
+    storage_simply_mkdir(st, EXT_PATH("apps_data/music_studio"));
+    File* file = storage_file_alloc(st);
+    bool ok = storage_file_open(file, SESSION_PATH, FSAM_WRITE, FSOM_CREATE_ALWAYS) &&
+              storage_file_write(file, f, sizeof(Session)) == sizeof(Session);
+    storage_file_close(file);
+    storage_file_free(file);
+    furi_record_close(RECORD_STORAGE);
+    if(!ok) FURI_LOG_E("MusicStudio", "Session not saved");
+    free(f);
+}
+
+/* Beim Start: gespeicherte Sitzung laden (fehlt sie, bleibt das Demo-Pattern), danach die Samples */
+static void session_load(App* app) {
+    Session* f = malloc(sizeof(Session));
+    memset(f, 0, sizeof(Session));
+    session_from_app(app, f); /* Startwerte fuer Felder, die eine aeltere Datei nicht hat */
+    Storage* st = furi_record_open(RECORD_STORAGE);
+    File* file = storage_file_alloc(st);
+    bool ok = false;
+    if(storage_file_open(file, SESSION_PATH, FSAM_READ, FSOM_OPEN_EXISTING)) {
+        Session tmp;
+        memcpy(&tmp, f, sizeof(Session));
+        const size_t n = storage_file_read(file, &tmp, sizeof(Session));
+        if(n >= offsetof(Session, filter) && memcmp(tmp.magic, SESSION_MAGIC, 4) == 0) {
+            memcpy(f, &tmp, sizeof(Session));
+            ok = true;
+        }
+    }
+    storage_file_close(file);
+    storage_file_free(file);
+    furi_record_close(RECORD_STORAGE);
+    if(ok) {
+        session_to_app(app, f);
+        FuriString* path = furi_string_alloc();
+        for(uint8_t t = 0; t < MS_TRACK_SYN; t++) {
+            if(!app->smp_file[t][0]) continue;
+            furi_string_printf(path, "%s/%s", SAMPLE_DIR, app->smp_file[t]);
+            if(ms_engine_load_sample(app->engine, t, furi_string_get_cstr(path))) {
+                app->smp_file[t][0] = 0; /* Datei fehlt: eingebauter Klang */
+                continue;
+            }
+            strlcpy(app->smp_name[t], app->smp_file[t], sizeof(app->smp_name[t]));
+            char* dot = strrchr(app->smp_name[t], '.');
+            if(dot) *dot = 0;
+        }
+        furi_string_free(path);
+    }
+    free(f);
 }
 
 int32_t music_studio_app(void* p) {
@@ -1679,6 +1983,9 @@ int32_t music_studio_app(void* p) {
     memcpy(&app->pats[1], &app->pats[0], sizeof(MsPattern)); /* B startet als Kopie von A */
     app->light_always = true;
     app->saver_sel = 2; /* Delfin nach 15 s */
+    app->pad_note = MS_NO_NOTE;
+    for(size_t k = 0; k < 3; k++)
+        app->pad_held[k] = MS_NO_NOTE;
     app->saver_eat = -1;
     app->fx_last_step = -1;
     app->note = 60; /* C4 */
@@ -1707,6 +2014,9 @@ int32_t music_studio_app(void* p) {
         storage_simply_mkdir(st, SAMPLE_DIR);
         furi_record_close(RECORD_STORAGE);
     }
+    session_load(app); /* Pattern und Einstellungen vom letzten Mal */
+    apply_light(app);
+    if(app->midi_on) apply_midi(app);
     apply_output(app);
     if(!ms_shield_present(app->shield))
         toast(app, "No shield: Flipper speaker");
@@ -1756,6 +2066,7 @@ int32_t music_studio_app(void* p) {
         }
     }
 
+    session_save(app); /* Pattern und Einstellungen fuer den naechsten Start */
     /* Zuerst die Anzeige abmelden: danach ruft der GUI-Thread draw_callback nicht mehr auf */
     view_port_enabled_set(app->view_port, false);
     gui_remove_view_port(app->gui, app->view_port);

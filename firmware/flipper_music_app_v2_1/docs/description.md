@@ -16,10 +16,15 @@ A drum machine and synthesizer with its own sound engine (8-bit PWM, 15.6 kHz). 
 - Knobs: filter, resonance, attack, release
 - Hold SHIFT for a second knob layer on every page
 - Buttons: PLAY, REC (live recording), SHIFT, CHAOS
+- Pad mode (SHIFT + REC): PLAY, REC and CHAOS play kick, snare and the selected track, or root, fifth and octave on the SYNTH page. Hold SHIFT for start/stop, record and leaving pad mode
 
 ## MIDI
 
 With the shield and a DIY cable on its J3 header (two resistors for MIDI out, an optocoupler for MIDI in, build guide on GitHub) the Flipper becomes part of a classic 5-pin MIDI setup. It sends clock, start/stop and its notes, or follows an external clock. Incoming notes play the synth (channel of your choice) and the drums (channel 10), program change 1 to 3 selects pattern A, B or A+B, and CC 74, 71, 73, 72 and 7 control filter, resonance, attack, release and volume.
+
+## Your session
+
+Patterns A and B and all settings are saved when you leave the app and come back on the next start.
 
 ## Screensaver
 

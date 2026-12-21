@@ -22,8 +22,8 @@ Erwartete Ausgabe (geprüft am 25.11.2026):
 `underruns 0  ir_edges 490  rf_edges 33822  flips 7  chaos_notes 4  meter_rf_max(9-12s) 23` und `kick base steps 4 (4 erwartet)`.
 
 `miditest` (21.12.2026, App 2.4): MIDI-Logik ohne Hardware. Prüft Master-Clock (Tempo, Abstand, Start auf Schritt 0, Noten, Stop),
-Folgen einer fremden Clock (127 BPM mit Jitter, harter Wechsel auf 96 BPM) und Empfang (Running Status, Realtime mitten in
-einer Meldung, CC, Program Change, Drums auf Kanal 10, SysEx). `run.c` und `fxtest.c` binden dafür `midi_stub.h` ein.
+Folgen einer fremden Clock (127 BPM mit Jitter, harter Wechsel auf 96 BPM), Empfang (Running Status, Realtime mitten in
+einer Meldung, CC, Program Change, Drums auf Kanal 10, SysEx) und ab App 2.5 Aufnahme über MIDI IN plus Live-Drums per MIDI. `run.c` und `fxtest.c` binden dafür `midi_stub.h` ein.
 
 ```bash
 uvx --from ziglang python -m ziglang cc -O2 -I. miditest.c -lm -o miditest.exe && ./miditest.exe

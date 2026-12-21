@@ -176,5 +176,46 @@ int main(void) {
                held, p.filter, p.pat_mode, snare ? "ausgeloest" : "NICHT ausgeloest");
         ms_engine_free(e);
     }
+    /* ---------- 4) Aufnahme (App 2.5): MIDI IN schreibt bei REC ins Pattern, Live-Drums gehen per MIDI raus */
+    {
+        MsParams p = {.filter = 70, .resonance = 40, .attack = 10, .release = 40, .decay = 40, .sustain = 90, .volume = 100,
+                      .wave = MsWaveSaw, .bpm = 120, .midi_ch = 0, .midi_sync = MsSyncSend, .rec = true};
+        MsPattern pats[2];
+        MsEngine* e = mk(&p, pats);
+        MsPattern before;
+        memcpy(&before, &pats[0], sizeof(MsPattern));
+        in_w = in_r = 0;
+        run(e, 1000);
+        ms_engine_send(e, MsEvPlay, 0, 0);
+        run(e, (int)(SR_ * 1));
+        const double len = SR_ * 60.0 / 120 / 4;
+        /* Takt 2: Schritt k hoerbar bei step_at[0] + (16 + k) * len */
+        const uint32_t t5 = step_at[0] + (uint32_t)((16 + 5) * len);
+        const uint32_t t6 = step_at[0] + (uint32_t)((16 + 6) * len);
+        in_put(t5 + 300, 0x99); in_put(t5 + 300, 38); in_put(t5 + 300, 100);   /* Snare frueh in Schritt 5 -> 5 */
+        in_put(t5 + 320, 0x89); in_put(t5 + 320, 38); in_put(t5 + 320, 0);
+        in_put(t6 + 1500, 0x90); in_put(t6 + 1500, 67); in_put(t6 + 1500, 90); /* Note spaet in Schritt 6 -> 7 */
+        in_put(t6 + 1700, 0x80); in_put(t6 + 1700, 67); in_put(t6 + 1700, 0);
+        run(e, (int)(SR_ * 2));
+        tx_n = 0;
+        ms_engine_send(e, MsEvDrum, 3, 0); /* Clap live */
+        run(e, (int)(len * 2));
+        int changed = 0;
+        for(int t = 0; t < 4; t++)
+            for(int i = 0; i < 16; i++)
+                if(pats[0].steps[t][i] != before.steps[t][i] && !(t == 1 && i == 5)) changed++;
+        for(int i = 0; i < 16; i++)
+            if(pats[0].notes[i] != before.notes[i] && i != 7) changed++;
+        int clap_on = -1, clap_off = -1;
+        for(int i = 0; i + 2 < tx_n; i++) {
+            if(tx_b[i] == 0x99 && tx_b[i + 1] == 39 && tx_b[i + 2] > 0 && clap_on < 0) clap_on = i;
+            if(tx_b[i] == 0x89 && tx_b[i + 1] == 39 && clap_on >= 0) clap_off = i;
+        }
+        printf("AUFNAHME: Snare auf Schritt 5 %s, Note 67 auf Schritt 7 %s (ist %u), sonst veraendert %d\n",
+               pats[0].steps[1][5] ? "ja" : "NEIN", pats[0].notes[7] == 67 ? "ja" : "NEIN", pats[0].notes[7], changed);
+        printf("  Live-Clap per MIDI: Note-On %s, Note-Off %s (%.0f ms spaeter)\n", clap_on >= 0 ? "ja" : "NEIN",
+               clap_off >= 0 ? "ja" : "NEIN", clap_off >= 0 ? ((double)tx_due[clap_off] - tx_due[clap_on]) * 1000 / SR_ : 0.0);
+        ms_engine_free(e);
+    }
     return 0;
 }

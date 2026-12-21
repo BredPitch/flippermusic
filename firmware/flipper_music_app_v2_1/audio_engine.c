@@ -214,6 +214,7 @@ struct MsEngine {
     uint8_t in_rs, in_n, in_d[2]; /* Empfang: Status (Running Status), Datenbytes */
     bool in_sysex;
     uint16_t spp; /* Song Position Pointer (Sechzehntel) */
+    uint32_t in_pos; /* Wiedergabeposition beim Empfang der aktuellen Meldung */
     float ext_t; /* Clock-Abstand in Samples (geglaettet), 0 = unbekannt */
     uint32_t ext_prev; /* Sample-Index der letzten Clock */
     bool ext_wait; /* Start/Continue empfangen, Schritt beginnt mit der naechsten Clock */
@@ -686,6 +687,9 @@ static void midi_realtime(MsEngine* e, uint8_t b, uint32_t pos) {
     }
 }
 
+static int8_t rec_step(MsEngine* e, int32_t lag);
+static MsPattern* rec_pattern(MsEngine* e);
+
 static void midi_message(MsEngine* e, uint8_t st, uint8_t d0, uint8_t d1) {
     MsParams* p = e->p;
     const uint8_t ch = st & 0x0Fu, type = st & 0xF0u;
@@ -694,7 +698,12 @@ static void midi_message(MsEngine* e, uint8_t st, uint8_t d0, uint8_t d1) {
         return;
     }
     if(type == 0x90u && d1 > 0u) {
-        if(ch == (p->midi_ch & 15u)) synth_note_on(e, d0, (uint8_t)(KEY_MIDI | d0), false, false);
+        /* REC an: in das Pattern schreiben, auf den Schritt, der beim Empfang gerade hoerbar war */
+        const int8_t rs = p->rec ? rec_step(e, (int32_t)(e->blk_pos - e->in_pos)) : -1;
+        if(ch == (p->midi_ch & 15u)) {
+            synth_note_on(e, d0, (uint8_t)(KEY_MIDI | d0), false, false);
+            if(rs >= 0 && d0 >= 24u && d0 <= 96u) rec_pattern(e)->notes[rs] = d0;
+        }
         if(ch == MIDI_DRUM_CH) {
             DrumType t;
             if(d0 == 35u || d0 == 36u)
@@ -708,6 +717,7 @@ static void midi_message(MsEngine* e, uint8_t st, uint8_t d0, uint8_t d1) {
             else
                 return;
             drum_trigger(e, t, 0.3f + 0.7f * (float)d1 / 127.0f);
+            if(rs >= 0) rec_pattern(e)->steps[t][rs] = true;
         }
         return;
     }
@@ -765,6 +775,7 @@ static void midi_input(MsEngine* e) {
         const uint8_t need = (type == 0xC0u || type == 0xD0u) ? 1u : 2u;
         if(e->in_n < need) continue;
         e->in_n = 0;
+        e->in_pos = pos;
         midi_message(e, e->in_rs, e->in_d[0], e->in_d[1]);
         if(e->in_rs >= 0xF0u) e->in_rs = 0; /* kein Running Status fuer Systemmeldungen */
     }
@@ -794,7 +805,16 @@ static void handle_events(MsEngine* e) {
             e->live_out = MS_NO_NOTE;
             break;
         case MsEvDrum:
-            if(ev.a < 4) drum_trigger(e, (DrumType)ev.a, 1.0f);
+            if(ev.a < 4) {
+                static const uint8_t dn[4] = {36, 38, 42, 39};
+                drum_trigger(e, (DrumType)ev.a, 1.0f);
+                midi_note(e, MIDI_DRUM_CH, dn[ev.a], true);
+                /* Note-Off: laeuft das Pattern, mit dem naechsten Schritt, sonst sofort */
+                if(e->playing)
+                    e->drum_out |= (uint8_t)(1u << ev.a);
+                else
+                    midi_note(e, MIDI_DRUM_CH, dn[ev.a], false);
+            }
             break;
         case MsEvPlay:
             seq_start(e, 0);
@@ -1342,11 +1362,11 @@ void ms_engine_send(MsEngine* e, MsEventType type, uint8_t a, uint8_t b) {
 
 /* Hoerbare Sequencer-Position: Render-Position minus Pufferfuellstand (Latenz).
  * Liefert Schritt und Position im Schritt (Samples). */
-static bool audible_pos(MsEngine* e, int32_t* step, int32_t* pos, int32_t* len) {
+/* Position im Pattern, die lag Samples vor der gerade berechneten Stelle liegt */
+static bool pos_back(MsEngine* e, int32_t lag, int32_t* step, int32_t* pos, int32_t* len) {
     if(!e->playing || e->step < 0) return false;
     const int32_t l = (int32_t)e->step_len;
     if(l <= 0) return false;
-    const int32_t lag = (int32_t)(e->rb_w - e->rb_r);
     const int32_t total = l * MS_STEPS;
     int32_t abs_pos = (int32_t)e->step * l + (l - (int32_t)e->countdown) - lag;
     abs_pos %= total;
@@ -1355,6 +1375,23 @@ static bool audible_pos(MsEngine* e, int32_t* step, int32_t* pos, int32_t* len) 
     *pos = abs_pos % l;
     *len = l;
     return true;
+}
+
+static bool audible_pos(MsEngine* e, int32_t* step, int32_t* pos, int32_t* len) {
+    return pos_back(e, (int32_t)(e->rb_w - e->rb_r), step, pos, len);
+}
+
+/* Aufnahme: naechstgelegener Schritt (erste Haelfte = dieser, zweite Haelfte = naechster) */
+static int8_t rec_step(MsEngine* e, int32_t lag) {
+    int32_t st, pos, len;
+    if(!pos_back(e, lag, &st, &pos, &len)) return -1;
+    return (pos < len / 2) ? (int8_t)st : (int8_t)((st + 1) % MS_STEPS);
+}
+
+/* Pattern, in das aufgenommen wird: wie die Bearbeitung in main.c (A, B oder das gerade laufende) */
+static MsPattern* rec_pattern(MsEngine* e) {
+    const uint8_t m = e->p->pat_mode;
+    return &e->pats[(m < MsPatAB ? m : e->p->pat_playing) & 1u];
 }
 
 int8_t ms_engine_current_step(MsEngine* e) {
@@ -1375,10 +1412,8 @@ uint32_t ms_engine_underruns(MsEngine* e) {
 }
 
 /* Fuer die Aufnahme: Schritt, auf den ein Anschlag jetzt gerundet wird (aktueller oder naechster). */
-int8_t ms_engine_record_step(MsEngine* e) {
-    int32_t st, pos, len;
-    if(!audible_pos(e, &st, &pos, &len)) return -1;
-    return (pos < len / 2) ? (int8_t)st : (int8_t)((st + 1) % MS_STEPS);
+int8_t ms_engine_record_step(MsEngine* e, uint32_t ago_ms) {
+    return rec_step(e, (int32_t)(e->rb_w - e->rb_r + ago_ms * MS_SAMPLE_RATE / 1000u));
 }
 
 /* ------------------------------------------------------------------ Samples (WAV von der SD-Karte) */
