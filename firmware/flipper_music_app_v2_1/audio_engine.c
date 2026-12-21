@@ -31,6 +31,7 @@
 #define KEY_LIVE  1
 #define KEY_SEQ   2
 #define KEY_CHAOS 3 /* Ton eines erkannten IR-/Funksignals */
+#define KEY_PREV  4 /* Vorhoeren einer Schritt-Note */
 
 /* Chaos-Signalerkennung */
 #define IR_RING       64u /* IR-Flanken vom Interrupt zum Render-Thread */
@@ -125,7 +126,9 @@ typedef struct {
 
 struct MsEngine {
     MsParams* p;
-    MsPattern* pat;
+    MsPattern* pats; /* A und B */
+    MsPattern* pat; /* das gerade laufende */
+    uint8_t ab_next; /* A+B: welches Pattern im naechsten Takt */
     MsOutput out;
     bool output_on;
 
@@ -169,6 +172,7 @@ struct MsEngine {
     /* Signalerkennung: verschiedene Fernbedienungen/Tasten -> verschiedene Klaenge */
     uint32_t now; /* Samples seit Start (Render-Thread) */
     uint32_t chaos_gate; /* Restdauer des Chaos-Tons */
+    uint32_t prev_gate; /* Restdauer des Vorhoer-Tons */
     uint16_t ir_ring[IR_RING]; /* Bit 15 = Pegel (true = Lichtpuls), Bits 0..14 = Dauer in Samples */
     volatile uint32_t ir_rw; /* schreibt der Interrupt */
     volatile uint32_t ir_rr; /* schreibt der Render-Thread */
@@ -508,6 +512,15 @@ static void chaos_mutate(MsEngine* e) {
 static void seq_do_step(MsEngine* e) {
     const int8_t s = e->step;
     static const DrumType map[4] = {DrumKick, DrumSnare, DrumHat, DrumClap};
+    if(s == 0) { /* Taktanfang: Pattern waehlen (Wechsel immer erst zum naechsten Takt, wie bei der TR-8) */
+        uint8_t cur = e->p->pat_mode;
+        if(cur >= MsPatAB) {
+            cur = e->ab_next;
+            e->ab_next ^= 1u;
+        }
+        e->pat = &e->pats[cur & 1u];
+        e->p->pat_playing = cur & 1u;
+    }
     if(s == 0 && e->p->chaos_on && e->p->chaos_random) chaos_mutate(e);
     for(size_t t = 0; t < 4; t++) {
         if(ms_step_on(e->pat, e->p, t, s)) drum_trigger(e, map[t], 1.0f);
@@ -536,8 +549,13 @@ static void handle_events(MsEngine* e) {
         case MsEvPlay:
             e->step_len = step_samples(e->p->bpm);
             e->step = -1;
+            e->ab_next = 0; /* A+B beginnt mit A */
             e->countdown = 0;
             e->playing = true;
+            break;
+        case MsEvPreview:
+            synth_note_on(e, ev.a, KEY_PREV, false, false);
+            e->prev_gate = MS_SAMPLE_RATE / 5u; /* 200 ms */
             break;
         case MsEvDrumsOff:
             for(size_t i = 0; i < MS_DRUM_VOICES; i++) e->drums[i].active = false;
@@ -763,7 +781,9 @@ static void render_block(MsEngine* e, uint8_t* out, size_t n) {
         if(e->syn[v].active && e->syn[v].env > env_now) env_now = e->syn[v].env;
     e->env_follow = env_now;
     /* Master-Tiefpass (TPT-SVF): FILTER = Grenzfrequenz, RESONANCE = Resonanz */
-    float fpos = (float)p->filter / 127.0f + rf_open * 0.7f + ((float)p->envmod / 127.0f) * env_now * 0.8f;
+    /* ENV MOD senkt die Grundfrequenz und laesst die Huellkurve darueber hinaus oeffnen (wirkt auch bei offenem FILTER) */
+    const float em = (float)p->envmod / 127.0f;
+    float fpos = (float)p->filter / 127.0f * (1.0f - 0.45f * em) + rf_open * 0.7f + em * env_now * 0.9f;
     if(fpos > 1.0f) fpos = 1.0f;
     float fc = 60.0f * powf(2.0f, fpos * 7.4f);
     if(fc > 0.42f * SR) fc = 0.42f * SR;
@@ -784,8 +804,10 @@ static void render_block(MsEngine* e, uint8_t* out, size_t n) {
     }
     const float dly_fb = ((float)p->dly_fb / 127.0f) * 0.85f;
     const float dly_mix = (float)p->dly_mix / 127.0f;
-    const uint8_t crush_hold = (uint8_t)(1u + (p->crush * 7u) / 127u);
-    const float crush_q = p->crush ? (float)(128u >> ((p->crush * 5u) / 127u)) : 0.0f;
+    /* CRUSH: ab 1 sofort hoerbar (5 Bit), bis 1 Bit und Abtastrate / 16 */
+    const float cr = (float)p->crush / 127.0f;
+    const uint8_t crush_hold = (uint8_t)(1.0f + cr * cr * 15.0f);
+    const float crush_q = p->crush ? 16.0f * powf(2.0f, -4.0f * cr) : 0.0f;
     /* SWING: gerade Schritte laenger, ungerade kuerzer (bis 2:1, Triolen-Shuffle) */
     const uint32_t swing_add = (e->step_len * p->swing) / 381u;
 
@@ -800,6 +822,7 @@ static void render_block(MsEngine* e, uint8_t* out, size_t n) {
             if(e->seq_gate && --e->seq_gate == 0) synth_note_off(e, KEY_SEQ);
         }
         if(e->chaos_gate && --e->chaos_gate == 0) synth_note_off(e, KEY_CHAOS);
+        if(e->prev_gate && --e->prev_gate == 0) synth_note_off(e, KEY_PREV);
         float s = 0.0f;
         for(size_t v = 0; v < MS_DRUM_VOICES; v++)
             if(e->drums[v].active) s += drum_sample(e, &e->drums[v]);
@@ -831,7 +854,7 @@ static void render_block(MsEngine* e, uint8_t* out, size_t n) {
         if(p->crush) { /* Abtastrate und Aufloesung reduzieren */
             if(++e->crush_cnt >= crush_hold) {
                 e->crush_cnt = 0;
-                e->crush_hold = (float)(int32_t)(s * crush_q) / crush_q;
+                e->crush_hold = floorf(s * crush_q + 0.5f) / crush_q;
             }
             s = e->crush_hold;
         }
@@ -924,11 +947,12 @@ static void audio_isr(void* context) {
 }
 
 /* ------------------------------------------------------------------ API */
-MsEngine* ms_engine_alloc(MsParams* params, MsPattern* pattern) {
+MsEngine* ms_engine_alloc(MsParams* params, MsPattern* patterns) {
     MsEngine* e = malloc(sizeof(MsEngine));
     memset(e, 0, sizeof(MsEngine));
     e->p = params;
-    e->pat = pattern;
+    e->pats = patterns;
+    e->pat = &patterns[0];
     e->step = -1;
     e->noise = furi_hal_random_get() | 1u; /* Startwert fuer Rauschen und Chaos-Zufall, nie 0 */
     for(size_t i = 0; i <= SINE_N; i++) {

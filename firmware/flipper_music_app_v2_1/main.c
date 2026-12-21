@@ -23,6 +23,7 @@
 #include <lib/infrared/encoder_decoder/infrared.h>
 #include <dialogs/dialogs.h>
 #include <storage/storage.h>
+#include "music_studio_icons.h"
 
 #define SAMPLE_DIR EXT_PATH("apps_data/music_studio/samples")
 
@@ -74,6 +75,8 @@ typedef enum {
     ItemDecay,
     ItemSustain,
     ItemTempo,
+    ItemPattern,
+    ItemCopy,
     ItemFilter,
     ItemResonance,
     ItemAttack,
@@ -81,8 +84,14 @@ typedef enum {
     ItemPots,
     ItemOutput,
     ItemPower,
+    ItemLight,
+    ItemSaver,
     ItemCount,
 } SoundItem;
+
+/* Bildschirmschoner: Wartezeit in Sekunden, 0 = aus */
+static const uint8_t saver_secs[] = {0, 5, 15, 30, 60};
+#define SAVER_OPTS (sizeof(saver_secs) / sizeof(saver_secs[0]))
 
 typedef struct {
     Gui* gui;
@@ -92,7 +101,7 @@ typedef struct {
     MsEngine* engine;
     MsShield* shield;
     MsParams params;
-    MsPattern pattern;
+    MsPattern pats[2]; /* Pattern A und B */
 
     Page page;
     uint8_t cursor_step;
@@ -115,6 +124,16 @@ typedef struct {
     /* Poti-Ebenen: ein Poti wirkt erst, wenn es nach dem Umschalten bewegt wurde */
     uint8_t pot_ref[4];
     bool pot_caught[4];
+    uint8_t pot_applied[4]; /* SHIFT-Ebene: zuletzt uebernommener Wert (nur Aenderungen wirken) */
+    uint32_t shift_ctx; /* Seite/Spur/Schritt: aendert sich das, muessen die Potis neu bewegt werden */
+    /* Display-Licht und Bildschirmschoner */
+    bool light_always;
+    bool light_enforced;
+    uint8_t saver_sel;
+    bool saver_on;
+    uint32_t saver_t0;
+    uint32_t last_input;
+    int8_t saver_eat; /* Taste, deren Rest (bis Loslassen) nach dem Aufwecken verschluckt wird */
     /* FX / KIT */
     uint8_t fx_sel;
     uint8_t kit_row;
@@ -135,6 +154,16 @@ typedef struct {
 static const char* const track_names[MS_TRACKS] = {"Kick", "Snare", "HiHat", "Clap", "Synth"};
 static const char* const track_letters[MS_TRACKS] = {"K", "S", "H", "C", "Y"};
 static const char* const wave_names[MsWaveCount] = {"Sine", "Square", "Saw", "Triangle"};
+/* Pattern, das angezeigt und bearbeitet wird: A, B oder bei A+B das gerade laufende */
+static uint8_t edit_index(App* app) {
+    const uint8_t m = app->params.pat_mode;
+    if(m < MsPatAB) return m;
+    return ms_engine_is_playing(app->engine) ? (app->params.pat_playing & 1u) : 0;
+}
+#define PAT(app) (&(app)->pats[edit_index(app)])
+
+static void apply_light(App* app);
+
 static const char* const note_names[12] =
     {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
 
@@ -176,9 +205,9 @@ static void hit_track(App* app, uint8_t t, uint8_t note) {
     const int8_t rs = app->rec ? ms_engine_record_step(app->engine) : -1;
     if(t < MS_TRACK_SYN) {
         ms_engine_send(app->engine, MsEvDrum, t, 0);
-        if(rs >= 0) app->pattern.steps[t][rs] = true;
+        if(rs >= 0) PAT(app)->steps[t][rs] = true;
     } else if(rs >= 0) {
-        app->pattern.notes[rs] = note;
+        PAT(app)->notes[rs] = note;
     }
 }
 
@@ -195,17 +224,21 @@ static void fx_off(App* app) {
 }
 
 static void chaos_drop(App* app) {
-    for(size_t t = 0; t < MS_TRACK_SYN; t++)
-        for(size_t i = 0; i < MS_STEPS; i++) app->pattern.flip[t][i] = false;
-    for(size_t i = 0; i < MS_STEPS; i++) app->pattern.chaos_notes[i] = MS_NO_NOTE;
+    for(size_t k = 0; k < 2; k++) {
+        for(size_t t = 0; t < MS_TRACK_SYN; t++)
+            for(size_t i = 0; i < MS_STEPS; i++) app->pats[k].flip[t][i] = false;
+        for(size_t i = 0; i < MS_STEPS; i++) app->pats[k].chaos_notes[i] = MS_NO_NOTE;
+    }
 }
 
 /* Zufalls-Aenderungen fest ins Pattern uebernehmen */
 static void chaos_keep(App* app) {
-    MsPattern* pat = &app->pattern;
-    for(uint8_t t = 0; t < MS_TRACK_SYN; t++)
-        for(uint8_t i = 0; i < MS_STEPS; i++) pat->steps[t][i] = ms_step_on(pat, &app->params, t, i);
-    for(uint8_t i = 0; i < MS_STEPS; i++) pat->notes[i] = ms_step_note(pat, &app->params, i);
+    for(size_t k = 0; k < 2; k++) {
+        MsPattern* pat = &app->pats[k];
+        for(uint8_t t = 0; t < MS_TRACK_SYN; t++)
+            for(uint8_t i = 0; i < MS_STEPS; i++) pat->steps[t][i] = ms_step_on(pat, &app->params, t, i);
+        for(uint8_t i = 0; i < MS_STEPS; i++) pat->notes[i] = ms_step_note(pat, &app->params, i);
+    }
     chaos_drop(app);
 }
 
@@ -249,7 +282,7 @@ static void fx_tick(App* app) {
     if(st == app->fx_last_step) return;
     app->fx_last_step = st;
     if(st < 0 || !app->params.chaos_on) return;
-    const MsPattern* pat = &app->pattern;
+    const MsPattern* pat = &app->pats[app->params.pat_playing & 1u];
     const MsParams* p = &app->params;
     if(p->chaos_vibro && ms_step_on(pat, p, 0, st)) {
         notification_message(app->notif, &sequence_set_vibro_on);
@@ -279,6 +312,27 @@ static bool is_step(const InputEvent* ev) {
     return ev->type == InputTypeShort || ev->type == InputTypeRepeat;
 }
 
+/* Note des gewaehlten Synth-Schritts aendern (leerer Schritt: beginnt mit der Note der SYNTH-Seite) */
+static void step_note_set(App* app, uint8_t note) {
+    MsPattern* pat = PAT(app);
+    const uint8_t s = app->cursor_step;
+    if(pat->notes[s] == note) return;
+    pat->notes[s] = note;
+    ms_engine_send(app->engine, MsEvPreview, note, 0);
+}
+
+static void step_note_change(App* app, int dir) {
+    const uint8_t cur = PAT(app)->notes[app->cursor_step];
+    const int n = (cur == MS_NO_NOTE) ? app->note : CLAMP((int)cur + dir, 96, 24);
+    step_note_set(app, (uint8_t)n);
+}
+
+static void cycle_pattern(App* app, int dir) {
+    static const char* const names[MsPatModes] = {"Pattern A", "Pattern B", "Pattern A+B (alternate)"};
+    app->params.pat_mode = (uint8_t)((app->params.pat_mode + MsPatModes + dir) % MsPatModes);
+    toast(app, names[app->params.pat_mode]);
+}
+
 static void input_drums(App* app, const InputEvent* ev) {
     const bool shift = app->shift_shield;
     if(ev->key == InputKeyLeft && is_step(ev)) {
@@ -293,6 +347,10 @@ static void input_drums(App* app, const InputEvent* ev) {
         } else {
             app->cursor_step = (app->cursor_step + 1) % MS_STEPS;
         }
+    } else if(
+        (ev->key == InputKeyUp || ev->key == InputKeyDown) && is_step(ev) && shift &&
+        app->cursor_track == MS_TRACK_SYN) {
+        step_note_change(app, ev->key == InputKeyUp ? 1 : -1); /* SHIFT + hoch/runter: Note dieses Schritts */
     } else if(ev->key == InputKeyUp && is_step(ev)) {
         app->cursor_track = (app->cursor_track + MS_TRACKS - 1) % MS_TRACKS;
     } else if(ev->key == InputKeyDown && is_step(ev)) {
@@ -306,18 +364,18 @@ static void input_drums(App* app, const InputEvent* ev) {
         if(shift) { /* SHIFT + OK: Spur leeren */
             for(size_t i = 0; i < MS_STEPS; i++) {
                 if(t < MS_TRACK_SYN)
-                    app->pattern.steps[t][i] = false;
+                    PAT(app)->steps[t][i] = false;
                 else
-                    app->pattern.notes[i] = MS_NO_NOTE;
+                    PAT(app)->notes[i] = MS_NO_NOTE;
             }
             toast(app, "Track cleared");
         } else if(app->rec && ms_engine_is_playing(app->engine)) {
             /* schon beim Druck aufgenommen */
         } else if(t < MS_TRACK_SYN) {
-            app->pattern.steps[t][s] = !app->pattern.steps[t][s];
-            if(app->pattern.steps[t][s]) ms_engine_send(app->engine, MsEvDrum, t, 0);
+            PAT(app)->steps[t][s] = !PAT(app)->steps[t][s];
+            if(PAT(app)->steps[t][s]) ms_engine_send(app->engine, MsEvDrum, t, 0);
         } else {
-            app->pattern.notes[s] = (app->pattern.notes[s] == MS_NO_NOTE) ? app->note : MS_NO_NOTE;
+            PAT(app)->notes[s] = (PAT(app)->notes[s] == MS_NO_NOTE) ? app->note : MS_NO_NOTE;
         }
     } else if(ev->key == InputKeyOk && ev->type == InputTypeLong) {
         toggle_play(app);
@@ -401,7 +459,9 @@ static void input_sound(App* app, const InputEvent* ev) {
     if(dir == 0) return;
     const SoundItem it = (SoundItem)app->sound_sel;
     const int stepw = (ev->type == InputTypeRepeat) ? 8 : 4;
-    const bool toggle_item = (it == ItemWave || it == ItemPots || it == ItemOutput || it == ItemPower);
+    const bool toggle_item =
+        (it == ItemWave || it == ItemPots || it == ItemOutput || it == ItemPower || it == ItemPattern ||
+         it == ItemCopy || it == ItemLight || it == ItemSaver);
     if(toggle_item && ev->type != InputTypeShort) return;
     switch(it) {
     case ItemWave:
@@ -409,6 +469,20 @@ static void input_sound(App* app, const InputEvent* ev) {
         break;
     case ItemTempo:
         app->params.bpm = (uint8_t)CLAMP(app->params.bpm + dir * 5, MS_BPM_MAX, MS_BPM_MIN);
+        break;
+    case ItemPattern:
+        cycle_pattern(app, dir);
+        break;
+    case ItemCopy:
+        memcpy(&app->pats[1], &app->pats[0], sizeof(MsPattern));
+        toast(app, "A copied to B");
+        break;
+    case ItemLight:
+        app->light_always = !app->light_always;
+        apply_light(app);
+        break;
+    case ItemSaver:
+        app->saver_sel = (uint8_t)((app->saver_sel + SAVER_OPTS + dir) % SAVER_OPTS);
         break;
     case ItemPots:
         app->pots_on = !app->pots_on;
@@ -493,6 +567,12 @@ static void input_chaos(App* app, const InputEvent* ev) {
     apply_chaos(app);
 }
 
+/* Feedback oder Mix bei ausgeschaltetem Delay: Delay auf 1/8 einschalten, sonst haette der Regler keine Wirkung */
+static void delay_auto_on(App* app) {
+    app->params.dly_time = 2;
+    toast(app, "Delay on: 1/8");
+}
+
 static void input_fx(App* app, const InputEvent* ev) {
     if(!is_step(ev)) return;
     if(ev->key == InputKeyUp) {
@@ -538,6 +618,7 @@ static void input_fx(App* app, const InputEvent* ev) {
     }
     const int stepw = (ev->type == InputTypeRepeat) ? 8 : 4;
     *v = (uint8_t)CLAMP((int)*v + dir * stepw, 127, 0);
+    if((app->fx_sel == FxItemFeedback || app->fx_sel == FxItemDelayMix) && p->dly_time == 0) delay_auto_on(app);
 }
 
 static void kit_preview(App* app) {
@@ -586,6 +667,17 @@ static void input_kit(App* app, const InputEvent* ev) {
 }
 
 static void handle_input(App* app, const InputEvent* ev) {
+    app->last_input = furi_get_tick();
+    /* Bildschirmschoner: die Taste weckt nur auf, ihr Rest bis zum Loslassen wird verschluckt */
+    if(app->saver_eat >= 0 && ev->key == (InputKey)app->saver_eat) {
+        if(ev->type == InputTypeRelease) app->saver_eat = -1;
+        return;
+    }
+    if(app->saver_on) {
+        app->saver_on = false;
+        app->saver_eat = (ev->type == InputTypeRelease) ? -1 : (int8_t)ev->key;
+        return;
+    }
     if(ev->key == InputKeyBack) {
         if(ev->type == InputTypeLong) {
             app->running = false;
@@ -646,13 +738,13 @@ static void shift_pot(App* app, uint8_t i, uint8_t v) {
             if(t < MS_TRACK_SYN)
                 p->tune[t] = (int8_t)(v * 25 / 128 - 12);
             else
-                p->glide = v;
+                step_note_set(app, (uint8_t)(36 + v * 48 / 127)); /* C2 ... C6 */
         }
         if(i == 1) {
             if(t < MS_TRACK_SYN)
                 p->ddecay[t] = v;
             else
-                p->envmod = v;
+                p->glide = v;
         }
         if(i == 2) p->swing = v;
         if(i == 3) p->bpm = (uint8_t)(MS_BPM_MIN + v * (MS_BPM_MAX - MS_BPM_MIN) / 127);
@@ -661,6 +753,7 @@ static void shift_pot(App* app, uint8_t i, uint8_t v) {
     case PageFx:
         if(i == 0) p->dly_fb = v;
         if(i == 1) p->dly_mix = v;
+        if(i < 2 && p->dly_time == 0) delay_auto_on(app);
         if(i == 2) p->drive = v;
         if(i == 3) p->crush = v;
         break;
@@ -687,8 +780,8 @@ static void shift_labels(App* app, const char* l[4]) {
     case PageDrums:
     case PageKit: {
         const uint8_t t = (app->page == PageKit) ? app->kit_row : app->cursor_track;
-        l[0] = (t < MS_TRACK_SYN) ? "Tune" : "Glide";
-        l[1] = (t < MS_TRACK_SYN) ? "Decay" : "EnvMod";
+        l[0] = (t < MS_TRACK_SYN) ? "Tune" : "Note";
+        l[1] = (t < MS_TRACK_SYN) ? "Decay" : "Glide";
         l[2] = "Swing", l[3] = "BPM";
         break;
     }
@@ -704,25 +797,55 @@ static void shift_labels(App* app, const char* l[4]) {
     }
 }
 
+/* Bedienung am Shield: haelt das Display an (Modus auto) und zaehlt als Aktivitaet fuer den Bildschirmschoner */
+static void shield_activity(App* app) {
+    app->last_input = furi_get_tick();
+    if(!app->light_always) notification_message(app->notif, &sequence_display_backlight_on);
+}
+
+static void apply_light(App* app) {
+    if(app->light_always && !app->light_enforced) {
+        notification_message(app->notif, &sequence_display_backlight_enforce_on);
+        app->light_enforced = true;
+    } else if(!app->light_always && app->light_enforced) {
+        notification_message(app->notif, &sequence_display_backlight_enforce_auto);
+        app->light_enforced = false;
+    }
+}
+
 /* Shield-Taster (Flanken) und Potis */
 static void poll_shield(App* app) {
     uint8_t pots[4];
     MsButtons b;
     if(!ms_shield_poll(app->shield, pots, &b)) return;
+    bool moved = false;
+    for(size_t i = 0; i < 4; i++)
+        if(ms_abs((int)pots[i] - (int)app->pots[i]) >= 3) moved = true;
     memcpy(app->pots, pots, sizeof(pots));
-    if(b.shift != app->shift_shield) { /* Ebene gewechselt: Potis erst nach Bewegung uebernehmen */
+    /* SHIFT-Ebene gehoert zu Seite, Spur und Schritt: wechselt eins davon, erst nach Bewegung uebernehmen */
+    const uint32_t ctx = ((uint32_t)app->page << 24) | ((uint32_t)app->kit_row << 16) |
+                         ((uint32_t)app->cursor_track << 8) | app->cursor_step;
+    if(b.shift != app->shift_shield || (b.shift && ctx != app->shift_ctx)) {
         for(size_t i = 0; i < 4; i++) {
             app->pot_ref[i] = pots[i];
             app->pot_caught[i] = false;
         }
     }
+    app->shift_ctx = ctx;
     for(size_t i = 0; i < 4; i++) {
-        if(!app->pot_caught[i] && ms_abs((int)pots[i] - (int)app->pot_ref[i]) >= 4) app->pot_caught[i] = true;
+        if(!app->pot_caught[i] && ms_abs((int)pots[i] - (int)app->pot_ref[i]) >= 4) {
+            app->pot_caught[i] = true;
+            app->pot_applied[i] = 0xFF; /* sofort uebernehmen */
+        }
     }
     if(app->pots_on) {
         if(b.shift) {
+            /* nur echte Aenderungen anwenden, sonst wuerde ein ruhendes Poti jeden neu gewaehlten Schritt ueberschreiben */
             for(uint8_t i = 0; i < 4; i++)
-                if(app->pot_caught[i]) shift_pot(app, i, pots[i]);
+                if(app->pot_caught[i] && pots[i] != app->pot_applied[i]) {
+                    shift_pot(app, i, pots[i]);
+                    app->pot_applied[i] = pots[i];
+                }
         } else {
             if(app->pot_caught[0]) app->params.filter = pots[0];
             if(app->pot_caught[1]) app->params.resonance = pots[1];
@@ -730,7 +853,15 @@ static void poll_shield(App* app) {
             if(app->pot_caught[3]) app->params.release = pots[3];
         }
     }
-    if(b.play && !app->buttons_prev.play) toggle_play(app);
+    const bool edge = (b.play && !app->buttons_prev.play) || (b.rec && !app->buttons_prev.rec) ||
+                      (b.chaos && !app->buttons_prev.chaos) || (b.shift != app->buttons_prev.shift);
+    if(edge || (moved && app->pots_on)) shield_activity(app);
+    if(b.play && !app->buttons_prev.play) {
+        if(b.shift)
+            cycle_pattern(app, 1); /* SHIFT + PLAY: Pattern A -> B -> A+B */
+        else
+            toggle_play(app);
+    }
     if(b.rec && !app->buttons_prev.rec) toggle_rec(app);
     if(b.chaos && !app->buttons_prev.chaos) toggle_chaos(app, b.shift);
     app->shift_shield = b.shift;
@@ -782,6 +913,14 @@ static void draw_footer(Canvas* c, App* app, const char* text, const char* shift
 
 static void draw_drums(Canvas* c, App* app) {
     draw_header(c, app, "DRUMS");
+    { /* Pattern-Anzeige: A, B oder AB (abwechselnd) */
+        static const char* const m[MsPatModes] = {"A", "B", "AB"};
+        canvas_set_font(c, FontSecondary);
+        canvas_draw_rbox(c, 39, 0, 14, 9, 2);
+        canvas_set_color(c, ColorWhite);
+        canvas_draw_str_aligned(c, 46, 1, AlignCenter, AlignTop, m[app->params.pat_mode % MsPatModes]);
+        canvas_set_color(c, ColorBlack);
+    }
     const int8_t play = ms_engine_current_step(app->engine);
     canvas_set_font(c, FontSecondary);
     for(uint8_t t = 0; t < MS_TRACKS; t++) {
@@ -789,7 +928,7 @@ static void draw_drums(Canvas* c, App* app) {
         canvas_draw_str(c, 1, y + 7, track_letters[t]);
         for(uint8_t s = 0; s < MS_STEPS; s++) {
             const int x = 11 + s * 7;
-            const MsPattern* pat = &app->pattern;
+            const MsPattern* pat = PAT(app);
             const bool base = (t < MS_TRACK_SYN) ? pat->steps[t][s] : (pat->notes[s] != MS_NO_NOTE);
             const bool on = (t < MS_TRACK_SYN) ? ms_step_on(pat, &app->params, t, s) :
                                                  (ms_step_note(pat, &app->params, s) != MS_NO_NOTE);
@@ -810,7 +949,7 @@ static void draw_drums(Canvas* c, App* app) {
     }
     if(play >= 0) canvas_draw_box(c, 11 + play * 7 + 1, 52, 5, 2);
     char buf[32];
-    const uint8_t cur_note = ms_step_note(&app->pattern, &app->params, app->cursor_step);
+    const uint8_t cur_note = ms_step_note(PAT(app), &app->params, app->cursor_step);
     if(app->cursor_track == MS_TRACK_SYN && cur_note != MS_NO_NOTE) {
         char n[6];
         note_text(cur_note, n, sizeof(n));
@@ -818,7 +957,11 @@ static void draw_drums(Canvas* c, App* app) {
     } else {
         snprintf(buf, sizeof(buf), "%s %u  OK hold=Play", track_names[app->cursor_track], app->cursor_step + 1);
     }
-    draw_footer(c, app, buf, "SHIFT: <> Tempo  OK Clear");
+    draw_footer(
+        c,
+        app,
+        buf,
+        app->cursor_track == MS_TRACK_SYN ? "SHIFT: ^v Note <> BPM" : "SHIFT: <> Tempo  OK Clear");
 }
 
 static void draw_wave_icon(Canvas* c, uint8_t wave, int x0, int y0, int w, int h) {
@@ -916,6 +1059,27 @@ static void draw_sound(Canvas* c, App* app) {
             strlcpy(label, "Tempo", sizeof(label));
             snprintf(val, sizeof(val), "%u BPM", app->params.bpm);
             break;
+        case ItemPattern: {
+            static const char* const m[MsPatModes] = {"A", "B", "A+B"};
+            strlcpy(label, "Pattern", sizeof(label));
+            strlcpy(val, m[app->params.pat_mode % MsPatModes], sizeof(val));
+            break;
+        }
+        case ItemCopy:
+            strlcpy(label, "Copy A to B", sizeof(label));
+            strlcpy(val, "OK", sizeof(val));
+            break;
+        case ItemLight:
+            strlcpy(label, "Display light", sizeof(label));
+            strlcpy(val, app->light_always ? "always" : "auto", sizeof(val));
+            break;
+        case ItemSaver:
+            strlcpy(label, "Dolphin", sizeof(label));
+            if(saver_secs[app->saver_sel])
+                snprintf(val, sizeof(val), "after %us", saver_secs[app->saver_sel]);
+            else
+                strlcpy(val, "off", sizeof(val));
+            break;
         case ItemFilter:
             strlcpy(label, "Filter", sizeof(label));
             break;
@@ -936,9 +1100,11 @@ static void draw_sound(Canvas* c, App* app) {
             strlcpy(label, "Output", sizeof(label));
             strlcpy(val, app->output == MsOutputShield ? "Shield" : "Flipper", sizeof(val));
             break;
-        default:
+        case ItemPower:
             strlcpy(label, "5V Pin 1", sizeof(label));
             strlcpy(val, app->power_5v ? "on" : "off", sizeof(val));
+            break;
+        default:
             break;
         }
         if(!val[0]) {
@@ -1134,10 +1300,104 @@ static void draw_chaos(Canvas* c, App* app) {
     draw_footer(c, app, sig_text, "SHIFT+CHAOS = Panic"); /* Signal, Meldung oder SHIFT-Hinweis */
 }
 
+/* ------------------------------------------------------------------ Bildschirmschoner: Delfin spielt mit */
+static void draw_note_glyph(Canvas* c, int x, int y) {
+    canvas_draw_disc(c, x, y, 2);
+    canvas_draw_line(c, x + 2, y, x + 2, y - 6);
+    canvas_draw_line(c, x + 2, y - 6, x + 4, y - 4);
+}
+
+static void draw_saver(Canvas* c, App* app) {
+    const uint32_t t = furi_get_tick() - app->saver_t0;
+    const bool playing = ms_engine_is_playing(app->engine);
+    int8_t st = ms_engine_current_step(app->engine);
+    if(st < 0) st = (int8_t)((t / 250u) % MS_STEPS); /* gestoppt: ruhiger eigener Takt */
+    const MsPattern* pat = &app->pats[playing ? (app->params.pat_playing & 1u) : edit_index(app)];
+    bool hit[4], any = false;
+    for(uint8_t k = 0; k < 4; k++) {
+        hit[k] = playing && ms_step_on(pat, &app->params, k, (uint8_t)st);
+        any = any || hit[k];
+    }
+    const uint8_t note = playing ? ms_step_note(pat, &app->params, (uint8_t)st) : MS_NO_NOTE;
+    const bool synth_scene = ((t / 8000u) % 2u) == 1u; /* alle 8 s Instrument wechseln */
+    int dx = 2;
+    if(t < 900) dx = -46 + (int)(48u * t / 900u); /* kommt von links ins Bild */
+    const int dy = (playing && st % 4 == 0) ? 1 : 0;
+    bool arm_down = synth_scene ? (note != MS_NO_NOTE) : any;
+    if(!playing) arm_down = false;
+
+    canvas_set_font(c, FontSecondary);
+    canvas_draw_line(c, 0, 60, 127, 60); /* Boden */
+    canvas_draw_icon(c, dx, 20 + dy, arm_down ? &I_dolphin_down : &I_dolphin_up);
+
+    const int ix = 44 + (dx - 2); /* Instrument faehrt mit herein */
+    if(!synth_scene) {
+        /* Drum-Machine: 4 Pads leuchten mit Kick, Snare, HiHat, Clap */
+        canvas_draw_rframe(c, ix, 38, 60, 20, 2);
+        for(int k = 0; k < 6; k++) canvas_draw_circle(c, ix + 6 + k * 9, 42, 1);
+        for(uint8_t k = 0; k < 4; k++) {
+            const int px = ix + 4 + k * 14;
+            if(hit[k])
+                canvas_draw_box(c, px, 47, 11, 8);
+            else
+                canvas_draw_frame(c, px, 47, 11, 8);
+        }
+        canvas_draw_line(c, ix + 8, 58, ix + 8, 59);
+        canvas_draw_line(c, ix + 51, 58, ix + 51, 59);
+    } else {
+        /* Synth-Keyboard: die gespielte Taste ist gedrueckt */
+        static const int8_t white_of[12] = {0, -1, 1, -1, 2, 3, -1, 4, -1, 5, -1, 6};
+        static const int8_t black_after[12] = {-1, 0, -1, 1, -1, -1, 3, -1, 4, -1, 5, -1};
+        const int kx = ix, ky = 42;
+        canvas_draw_frame(c, kx, ky - 4, 64, 4); /* Gehaeuse oben */
+        for(int k = 0; k < 8; k++) {
+            const bool down = note != MS_NO_NOTE && white_of[note % 12] == k % 7 && k < 7;
+            if(down)
+                canvas_draw_box(c, kx + k * 8, ky, 8, 15);
+            else
+                canvas_draw_frame(c, kx + k * 8, ky, 9, 15);
+        }
+        static const int8_t blacks[5] = {0, 1, 3, 4, 5};
+        for(int b = 0; b < 5; b++) {
+            const int bx = kx + blacks[b] * 8 + 5;
+            const bool down = note != MS_NO_NOTE && black_after[note % 12] == blacks[b];
+            canvas_set_color(c, ColorWhite);
+            canvas_draw_box(c, bx - 1, ky, 7, 10);
+            canvas_set_color(c, ColorBlack);
+            if(down)
+                canvas_draw_frame(c, bx, ky, 5, 9);
+            else
+                canvas_draw_box(c, bx, ky, 5, 9);
+        }
+    }
+    if(playing) {
+        /* Noten steigen auf */
+        for(int i = 0; i < 3; i++) {
+            const uint32_t ph = (t / 30u + (uint32_t)i * 23u) % 70u;
+            const int x = ix + 12 + i * 18 + (int)((ph / 8u) % 2u);
+            const int y = 34 - (int)(ph / 2u);
+            if(y > 4) draw_note_glyph(c, x, y);
+        }
+        char buf[16];
+        snprintf(buf, sizeof(buf), "%u BPM", app->params.bpm);
+        canvas_draw_str_aligned(c, 127, 0, AlignRight, AlignTop, buf);
+    } else {
+        /* gestoppt: der Delfin doest */
+        const uint32_t ph = (t / 400u) % 6u;
+        canvas_draw_str(c, dx + 30 + (int)ph * 2, 16 - (int)ph * 2, "z");
+        if(ph > 2) canvas_draw_str(c, dx + 36 + (int)ph, 10 - (int)ph, "Z");
+    }
+}
+
 static void draw_callback(Canvas* c, void* ctx) {
     App* app = ctx;
     if(furi_mutex_acquire(app->mutex, 25) != FuriStatusOk) return;
     canvas_clear(c);
+    if(app->saver_on) {
+        draw_saver(c, app);
+        furi_mutex_release(app->mutex);
+        return;
+    }
     switch(app->page) {
     case PageDrums:
         draw_drums(c, app);
@@ -1245,11 +1505,16 @@ int32_t music_studio_app(void* p) {
         .chaos_led = true,
         .chaos_depth = 64,
         .ddecay = {64, 64, 64, 64},
+        .dly_time = 2, /* 1/8, aber Mix 0: Delay-Mix-Regler wirkt sofort */
         .dly_fb = 48,
-        .dly_mix = 40};
+        .dly_mix = 0};
     for(size_t i = 0; i < 4; i++) app->pot_caught[i] = true; /* beim Start gelten die Potis sofort */
     app->kit_load = -1;
-    pattern_demo(&app->pattern);
+    pattern_demo(&app->pats[0]);
+    memcpy(&app->pats[1], &app->pats[0], sizeof(MsPattern)); /* B startet als Kopie von A */
+    app->light_always = true;
+    app->saver_sel = 2; /* Delfin nach 15 s */
+    app->saver_eat = -1;
     app->fx_last_step = -1;
     app->note = 60; /* C4 */
     app->running = true;
@@ -1264,9 +1529,11 @@ int32_t music_studio_app(void* p) {
         app->output = MsOutputInternal;
         app->pots_on = false;
     }
-    app->engine = ms_engine_alloc(&app->params, &app->pattern);
+    app->engine = ms_engine_alloc(&app->params, app->pats);
     app->chaos = ms_chaos_alloc(&app->params);
     app->notif = furi_record_open(RECORD_NOTIFICATION);
+    apply_light(app);
+    app->last_input = furi_get_tick();
     { /* Ordner fuer eigene Samples anlegen, damit man ihn per qFlipper findet */
         Storage* st = furi_record_open(RECORD_STORAGE);
         storage_simply_mkdir(st, EXT_PATH("apps_data/music_studio"));
@@ -1303,6 +1570,11 @@ int32_t music_studio_app(void* p) {
         }
         fx_tick(app);
         if(app->kit_load >= 0) kit_load_sample(app);
+        const uint32_t wait = (uint32_t)saver_secs[app->saver_sel] * 1000u;
+        if(!app->saver_on && wait && furi_get_tick() - app->last_input >= furi_ms_to_ticks(wait)) {
+            app->saver_on = true;
+            app->saver_t0 = furi_get_tick();
+        }
     }
 
     /* Zuerst die Anzeige abmelden: danach ruft der GUI-Thread draw_callback nicht mehr auf */
@@ -1317,6 +1589,8 @@ int32_t music_studio_app(void* p) {
     fx_off(app);
     notification_message(app->notif, &sequence_reset_vibro);
     notification_message(app->notif, &sequence_reset_rgb);
+    app->light_always = false;
+    apply_light(app); /* Display-Licht wieder der Flipper-Einstellung ueberlassen */
     furi_record_close(RECORD_NOTIFICATION);
     ms_shield_free(app->shield);
     furi_message_queue_free(app->input_queue);

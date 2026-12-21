@@ -23,7 +23,9 @@
  * Startwert 2150 mV, danach lernt die App das tatsaechliche Maximum je Poti (Auto-Kalibrierung). */
 #define POT_FULL_MV_MIN 2150.0f
 #define POT_ZERO_MV  25.0f
-#define DEBOUNCE_CNT 2
+#define DEBOUNCE_CNT   2 /* Loslassen: 2 Abfragen (40 ms) */
+#define DEBOUNCE_PRESS 3 /* Druecken: 3 Abfragen (60 ms) gegen kurze Stoerimpulse, z. B. Wackelkontakt */
+static const char* const btn_names[3] = {"PLAY", "REC", "SHIFT"};
 
 static const GpioPin* const pot_pins[4] = {&gpio_ext_pa6, &gpio_ext_pa4, &gpio_ext_pc1, &gpio_ext_pc0};
 static const FuriHalAdcChannel pot_channels[4] = {
@@ -125,11 +127,13 @@ bool ms_shield_poll(MsShield* s, uint8_t pots[4], MsButtons* buttons) {
     for(size_t i = 0; i < 3; i++) {
         const bool pressed = !furi_hal_gpio_read(button_pins[i]); /* aktiv low */
         if(pressed != s->btn_state[i]) {
-            if(++s->btn_count[i] >= DEBOUNCE_CNT) {
+            if(++s->btn_count[i] >= (pressed ? DEBOUNCE_PRESS : DEBOUNCE_CNT)) {
                 s->btn_state[i] = pressed;
                 s->btn_count[i] = 0;
             }
         } else {
+            if(s->btn_count[i] && !s->btn_state[i]) /* kurzer Stoerimpuls verworfen: im Log melden (Diagnose) */
+                FURI_LOG_I(TAG, "%s: Stoerimpuls %u x 20 ms verworfen", btn_names[i], s->btn_count[i]);
             s->btn_count[i] = 0;
         }
     }

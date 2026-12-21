@@ -10,3 +10,8 @@ __pycache__/
 
 # Doppelte Kopie der Skills (liegen entpackt unter .claude/skills)
 claude-code-elektronik-skills.zip
+
+# PC-Test-Ausgaben
+firmware/pruefungen/**/*.exe
+firmware/pruefungen/**/*.pdb
+firmware/pruefungen/**/chaos_demo.wav

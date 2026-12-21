@@ -50,7 +50,7 @@
 
 <!-- ============================================================ COVER -->
 <section class="page">
-  <div class="kicker">Soldering kit · Rev 2.5 · App 2.2</div>
+  <div class="kicker">Soldering kit · Rev 2.5 · App 2.3</div>
   <h1>MUSIC STUDIO<br>SHIELD</h1>
   <p><span class="badge">40C3 SPECIAL EDITION</span></p>
   <p class="lead" style="margin-top:5mm">A drum machine and synthesizer add-on board for the <b>Flipper Zero</b>:
@@ -360,13 +360,13 @@
 <section class="page">
   <h2><span class="no">5</span> Installing the app</h2>
   <ol>
-    <li>Download the app file <b>Music Studio 2.2</b> (<span class="mono">.fap</span>) for the firmware on your Flipper:<br>
+    <li>Download the app file <b>Music Studio 2.3</b> (<span class="mono">.fap</span>) for the firmware on your Flipper:<br>
       <span class="fill">&nbsp;</span> <span class="small">(download address)</span>
       <table style="margin-top:2mm">
         <tr><th>Your Flipper firmware</th><th>App file</th></tr>
-        <tr><td>Official 1.5.1</td><td class="mono">music_studio_v2_2_official_fw1.5.1_api88.fap</td></tr>
-        <tr><td>Momentum mntm-012</td><td class="mono">music_studio_v2_2_momentum_mntm-012_api87.fap</td></tr>
-        <tr><td>Unleashed unlshd-097</td><td class="mono">music_studio_v2_2_unleashed_unlshd-097_api88.fap</td></tr>
+        <tr><td>Official 1.5.1</td><td class="mono">music_studio_v2_3_official_fw1.5.1_api88.fap</td></tr>
+        <tr><td>Momentum mntm-012</td><td class="mono">music_studio_v2_3_momentum_mntm-012_api87.fap</td></tr>
+        <tr><td>Unleashed unlshd-097</td><td class="mono">music_studio_v2_3_unleashed_unlshd-097_api88.fap</td></tr>
       </table>
     </li>
     <li>Copy it to the Flipper's SD card into the folder <span class="mono">apps/Media/</span>, using qFlipper (computer) or the Flipper mobile app.</li>
@@ -402,7 +402,7 @@
         <tr><td><b>RESO</b></td><td>Emphasis at the filter edge, up to whistling</td></tr>
         <tr><td><b>ATTACK</b></td><td>Fade-in time of synth notes</td></tr>
         <tr><td><b>RELEASE</b></td><td>Fade-out of synth notes and length of the drums</td></tr>
-        <tr><td><span class="k">PLAY</span></td><td>Start / stop</td></tr>
+        <tr><td><span class="k">PLAY</span></td><td>Start / stop. <span class="k">SHIFT</span>+<span class="k">PLAY</span>: pattern A → B → A+B</td></tr>
         <tr><td><span class="k">REC</span></td><td>Record on/off (red LED). While playing, what you play is written into the pattern, rounded to the nearest step</td></tr>
         <tr><td><span class="k">SHIFT</span></td><td>Hold for the second functions below – and for the second knob layer (next page)</td></tr>
         <tr><td><span class="k">CHAOS</span></td><td>Chaos mode on/off. <span class="k">SHIFT</span>+<span class="k">CHAOS</span> = panic: chaos off, random changes discarded</td></tr>
@@ -417,6 +417,7 @@
         <tr><td><span class="k">OK</span> hold</td><td>Start / stop</td></tr>
         <tr><td><span class="k">SHIFT</span>+<span class="k">◀</span><span class="k">▶</span></td><td>Tempo −/+ 5 BPM</td></tr>
         <tr><td><span class="k">SHIFT</span>+<span class="k">OK</span></td><td>Clear track</td></tr>
+        <tr><td><span class="k">SHIFT</span>+<span class="k">▲</span><span class="k">▼</span></td><td>Synth track: note of this step (a new step starts with the SYNTH note) – build melodies</td></tr>
       </table>
     </div>
     <div>
@@ -436,10 +437,13 @@
         <tr><td>Waveform</td><td>Sine, Square, Saw, Triangle</td></tr>
         <tr><td>Volume</td><td>overall volume</td></tr>
         <tr><td>Decay, Sustain, Tempo</td><td>envelope, BPM</td></tr>
+        <tr><td>Pattern, Copy A to B</td><td>A, B or A+B (alternating every bar); copy A into B</td></tr>
         <tr><td>Filter, Resonance, Attack, Release</td><td>same as the knobs</td></tr>
         <tr><td>Knobs on/off</td><td>off = set the four values here instead</td></tr>
         <tr><td>Output</td><td>Shield / Flipper speaker</td></tr>
         <tr><td>5V Pin 1</td><td>5 V for the amplifier</td></tr>
+        <tr><td>Display light</td><td>always on, or auto (Flipper setting; knobs and buttons keep it on)</td></tr>
+        <tr><td>Dolphin</td><td>after 5–60 s without input a dolphin jams along; any Flipper key brings you back</td></tr>
       </table>
     </div>
   </div>
@@ -452,11 +456,11 @@
     <div>
       <h3>SHIFT + knobs – the second layer</h3>
       <p>While <span class="k">SHIFT</span> is held, the four knobs control other values; the screen shows which.
-      A knob only takes over once you turn it, so nothing jumps when you press or release SHIFT.</p>
+      A knob only takes over once you turn it, so nothing jumps when you press or release SHIFT or move to another step.</p>
       <table>
         <tr><th>Page</th><th>FILTER · RESO · ATTACK · RELEASE</th></tr>
         <tr><td>SYNTH</td><td>Note · Octave · Decay · Sustain</td></tr>
-        <tr><td>DRUMS, KIT</td><td>Tune · Decay of the selected track · Swing · Tempo<br>(Synth track: Glide · Env mod · Swing · Tempo)</td></tr>
+        <tr><td>DRUMS, KIT</td><td>Tune · Decay of the selected track · Swing · Tempo<br>(Synth track: Note of the selected step · Glide · Swing · Tempo)</td></tr>
         <tr><td>FX</td><td>Feedback · Delay mix · Drive · Crush</td></tr>
         <tr><td>SOUND</td><td>Volume · Decay · Sustain · Glide</td></tr>
         <tr><td>CHAOS</td><td>Amount</td></tr>
@@ -475,14 +479,14 @@
       <h3>FX – effects on the whole mix</h3>
       <p><span class="k">▲</span><span class="k">▼</span> choose, <span class="k">◀</span><span class="k">▶</span> change.</p>
       <table>
-        <tr><td>Delay</td><td>off, 1/16, 1/8, 3/16, 1/4 – follows the tempo</td></tr>
+        <tr><td>Delay</td><td>off, 1/16, 1/8, 3/16, 1/4 – follows the tempo. Starts on 1/8 with mix 0; turning Feedback or Delay mix while it is off switches it to 1/8</td></tr>
         <tr><td>Feedback</td><td>how many echoes; high values build up</td></tr>
         <tr><td>Delay mix</td><td>how loud the echoes are</td></tr>
         <tr><td>Drive</td><td>overdrive, from warm to fuzzy</td></tr>
         <tr><td>Crush</td><td>fewer bits and lower sample rate – lo-fi</td></tr>
-        <tr><td>Swing</td><td>every second 16th comes later (shuffle)</td></tr>
+        <tr><td>Swing</td><td>steps 2, 4, 6 … come later (shuffle) – you only hear it if something plays on those steps</td></tr>
         <tr><td>Glide</td><td>synth notes slide into each other</td></tr>
-        <tr><td>Env mod</td><td>the synth envelope opens the filter – acid squelch with RESO up</td></tr>
+        <tr><td>Env mod</td><td>the synth envelope sweeps the filter – acid squelch with RESO up; also works with FILTER fully open</td></tr>
       </table>
     </div>
     <div>
@@ -519,6 +523,7 @@
     <tr><td>Sound very quiet or distorted</td><td>C5 and C4 polarity, R6/R7 swapped (47&nbsp;kΩ vs 2.2&nbsp;kΩ)? Turn RESO down.</td></tr>
     <tr><td>A button does nothing</td><td>Its 4 joints, and its pull-up resistor (PLAY = R1, REC = R2, SHIFT = R3).</td></tr>
     <tr><td>Buttons trigger by themselves (play starts/stops, REC switches on), CHAOS does nothing</td><td>Flux residue on the solder side leaking to ground. Clean it as described in step 10, let it dry, try again. Then look for tiny solder balls or whiskers between the button pads.</td></tr>
+    <tr><td>SHIFT functions appear by themselves</td><td>Joints of SW3, R3 and J1A pin 7; flux residue around SW3 (step 10). The app ignores pulses shorter than 60&nbsp;ms – if it still happens, a joint is loose.</td></tr>
     <tr><td>Knobs do nothing</td><td>SOUND page: Knobs = on. R9 soldered? Joints of the pot legs.</td></tr>
     <tr><td>Red REC LED never lights</td><td>LED2 turned around? R5 joints.</td></tr>
     <tr><td>CHAOS button does nothing, app says <span class="de">USART busy</span></td><td>Another tool uses the Flipper's serial port (e.g. USB-UART bridge). Close it, or switch chaos on the CHAOS page. Also check R10.</td></tr>
@@ -529,12 +534,12 @@
   <div class="cols">
     <table>
       <tr><td>Board</td><td>70 × 56&nbsp;mm, 2 layers, FR4 1.6&nbsp;mm, Rev 2.5</td></tr>
-      <tr><td>Sound engine</td><td>App 2.2, 15.625&nbsp;kHz, 8-bit PWM on PA7 (250&nbsp;kHz carrier)</td></tr>
+      <tr><td>Sound engine</td><td>App 2.3, 15.625&nbsp;kHz, 8-bit PWM on PA7 (250&nbsp;kHz carrier)</td></tr>
       <tr><td>Audio path</td><td>RC low-pass (~8&nbsp;kHz) → LM386N-1, gain 20 → 8&nbsp;Ω speaker</td></tr>
       <tr><td>Power</td><td>from the Flipper: 5&nbsp;V (pin 1, switched on by the app) and 3.3&nbsp;V (pin 9)</td></tr>
       <tr><td>Synth</td><td>4 voices, sine/square/saw/triangle, ADSR, glide, resonant low-pass filter with env mod</td></tr>
       <tr><td>Effects</td><td>tempo-synced delay with feedback, drive, bitcrusher, swing; WAV samples per drum track</td></tr>
-      <tr><td>Sequencer</td><td>16 steps × 5 tracks (Kick, Snare, HiHat, Clap, Synth)</td></tr>
+      <tr><td>Sequencer</td><td>16 steps × 5 tracks (Kick, Snare, HiHat, Clap, Synth), patterns A and B</td></tr>
     </table>
     <table>
       <tr><th>Flipper pin</th><th>Used for</th></tr>

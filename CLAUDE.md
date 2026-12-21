@@ -5,16 +5,16 @@ Wird als **Einsteiger-Lötbausatz** (inkl. PCB) verkauft – alle Entscheidungen
 (Bauteilwahl, Footprints, Anleitung) müssen einsteigertauglich bleiben:
 nur THT-Bauteile, Pads ≥ 1,8 mm, Pad-Pad-Abstand ≥ 0,5 mm.
 
-Stand: 25.11.2026 – aktuelle Platine **Rev 2.5**, aktuelle App **2.2** (18.12.2026, Ordner `flipper_music_app_v2_1`), Fertigungsdaten bestellfertig.
+Stand: 25.11.2026 – aktuelle Platine **Rev 2.5**, aktuelle App **2.3** (21.12.2026, Ordner `flipper_music_app_v2_1`), Fertigungsdaten bestellfertig.
 
 **Zuerst lesen:** `ENTWICKLUNGSVERLAUF.md` (Verlauf, Entscheidungen, offene Punkte nach Priorität)
 und `hardware/fertigung/BESTELLUNG.md` (Bestellpaket, Preise, Prüfergebnis).
 
 ## Ordnerstruktur
 - `firmware/` – Flipper-Apps in C (Build mit ufbt)
-  - `flipper_music_app_v2_1/` – **aktuell (App 2.2)**: eigene Klangerzeugung (8-Bit-PWM, 15.625 Hz),
+  - `flipper_music_app_v2_1/` – **aktuell (App 2.3)**: eigene Klangerzeugung (8-Bit-PWM, 15.625 Hz), Pattern A/B,
     Seiten DRUMS/SYNTH/KIT/FX/SOUND/CHAOS, WAV-Samples, SHIFT-Potiebene. Dateien: main.c, audio_engine.c, shield.c, chaos.c,
-    music_studio.h, ms_math.h, application.fam, music_studio_10px.png
+    music_studio.h, ms_math.h, application.fam, music_studio_10px.png, images/ (Delfin, erzeugt von tools/make_dolphin.py)
   - `flipper_music_app_v2_1/emulator/` – dieselben Quellen als WebAssembly für das Klanglabor
   - `flipper_music_app_v2/`, `flipper_music_app/` – ältere Stände (nur Archiv)
   - `pruefungen/` – C-Prüfprogramme (Compile-/Symbolprüfung)

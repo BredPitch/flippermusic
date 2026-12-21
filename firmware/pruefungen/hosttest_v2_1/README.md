@@ -8,7 +8,15 @@ Der Test spielt 16 Sekunden ein Pattern mit Chaos-Modus ab:
 
 ```bash
 gcc -O2 -I. run.c -lm -o run && ./run    # schreibt chaos_demo.wav
+gcc -O2 -I. fxtest.c -lm -o fxtest && ./fxtest   # misst, wie stark jede FX-Einstellung den Klang aendert
 ```
+
+Ohne gcc (Windows): `uvx --from ziglang python -m ziglang cc` statt `gcc` (zig bringt clang mit).
+Seit App 2.2/2.3 braucht die Engine zusätzlich die Platzhalter `lib/infrared/encoder_decoder/infrared.h`
+(Decoder erkennt nichts) und `storage/storage.h` (stdio); `ms_engine_alloc` bekommt zwei Patterns (A, B).
+
+`fxtest` (21.12.2026): Delay mix/Feedback bei Delay aus 0,00 (deshalb jetzt Auto-Einschalten), Swing verschiebt
+Schritt 8 um 0…42 ms, Env mod hellt bei FILTER 60 von 0,061 auf 0,386 auf.
 
 Erwartete Ausgabe (geprüft am 25.11.2026):
 `underruns 0  ir_edges 490  rf_edges 33822  flips 7  chaos_notes 4  meter_rf_max(9-12s) 23` und `kick base steps 4 (4 erwartet)`.

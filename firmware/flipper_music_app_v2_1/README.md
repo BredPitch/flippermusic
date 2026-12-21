@@ -1,4 +1,24 @@
-# Music Studio 2.2 für Flipper Zero (mit Chaos-Modus)
+# Music Studio 2.3 für Flipper Zero (mit Chaos-Modus)
+
+> **Neu in 2.3 (21.12.2026):**
+> - **Pattern A/B** wie bei der TR-8: SOUND → *Pattern* A, B oder A+B (wechselt jeden Takt), Shield: SHIFT + PLAY.
+>   Umgeschaltet wird immer zum nächsten Takt. B startet als Kopie von A; SOUND → *Copy A to B*. Die DRUMS-Seite zeigt
+>   oben A, B oder AB und bei A+B das gerade laufende Pattern.
+> - **Melodien in der Synth-Spur:** DRUMS, Spur Y: SHIFT + ▲/▼ ändert die Note des gewählten Schritts (mit Vorhören);
+>   SHIFT + FILTER-Poti stellt sie direkt ein (C2–C6). Ein leerer Schritt beginnt mit der Note der SYNTH-Seite.
+> - **SHIFT-Potiebene nur bei echter Bewegung:** Nach Wechsel von Seite, Spur oder Schritt muss ein Poti erst bewegt werden;
+>   vorher überschrieb ein ruhendes Poti den neu gewählten Schritt bzw. die neue Spur.
+> - **FX überarbeitet** (am PC gemessen, `firmware/pruefungen/hosttest_v2_1/fxtest.c`): Delay startet auf 1/8 mit Mix 0,
+>   Feedback/Mix schalten ein ausgeschaltetes Delay auf 1/8 (vorher wirkungslos). Crush ist ab 1 hörbar (vorher erst ab ~20).
+>   Env mod senkt die Grundfrequenz und öffnet darüber – wirkt jetzt auch bei ganz offenem FILTER (vorher wirkungslos)
+>   und war vorher ab ~30 am Anschlag. Swing verschiebt Schritt 2, 4, 6 … um bis zu 42 ms bei 120 BPM; im Demo-Pattern
+>   liegt dort nichts, deshalb war er dort nicht zu hören.
+> - **Display-Licht:** SOUND → *Display light* always (Standard) / auto. Bei auto halten Shield-Taster und Potis das Licht an.
+> - **Delfin-Bildschirmschoner:** SOUND → *Dolphin* aus / nach 5, 15 (Standard), 30, 60 s ohne Eingabe. Ein eigener Pixel-Delfin
+>   (gezeichnet von `tools/make_dolphin.py`) spielt Drum-Machine bzw. Keyboard im Takt des Patterns; bei Stopp döst er.
+>   Eine Flipper-Taste weckt auf (die Taste wird dabei verschluckt); Shield-Taster und Potis funktionieren weiter.
+> - **Taster-Entprellung:** Drücken zählt erst nach 3 Abfragen (60 ms), Loslassen nach 2. Verworfene kurze Impulse stehen
+>   im Log (`log debug`: „SHIFT: Stoerimpuls … verworfen“) – hilft beim Suchen von Wackelkontakten.
 
 > **Neu in 2.2 (18.12.2026):** Seiten **KIT** (Tune/Decay je Drum-Spur, eigene WAV-Samples) und **FX**
 > (Delay mit Feedback, Drive, Crush, Swing, Glide, Env-Mod), **SHIFT-Potiebene** auf jeder Seite,
@@ -20,9 +40,9 @@ Vorher startete sie immer mit *Ausgabe: Shield* und blieb ohne Shield stumm (Bef
 
 | Firmware | Datei | API |
 |---|---|---|
-| Offiziell 1.5.1 | `music_studio_v2_2_official_fw1.5.1_api88.fap` | 88.2 |
-| Momentum mntm-012 | `music_studio_v2_2_momentum_mntm-012_api87.fap` | 87.1 |
-| Unleashed unlshd-097 | `music_studio_v2_2_unleashed_unlshd-097_api88.fap` | 88.30 |
+| Offiziell 1.5.1 | `music_studio_v2_3_official_fw1.5.1_api88.fap` | 88.2 |
+| Momentum mntm-012 | `music_studio_v2_3_momentum_mntm-012_api87.fap` | 87.1 |
+| Unleashed unlshd-097 | `music_studio_v2_3_unleashed_unlshd-097_api88.fap` | 88.30 |
 
 Die Datei kommt auf die SD-Karte nach `apps/Media/`, zum Beispiel mit qFlipper oder der Flipper-App fürs Handy.
 Nach einem Firmware-Update muss die App eventuell neu gebaut werden, sonst meldet der Flipper eine API-Abweichung.
@@ -202,6 +222,7 @@ Geprüft wurde bisher (Stand 05.11.2026, offizielle Firmware Commit 9981d9d4 vom
 - Auf dem Gerät laufen gelassen: etwa 10 Minuten mit *Ausgabe: Shield* und 2 Minuten mit dem internen Lautsprecher, beide Male **0 Pufferunterläufe**. Die App ließ sich sauber beenden, Rückgabewert 0. Die USART wurde zurückgegeben (Expansion-Einstellungen neu geladen).
 - Befund: Ohne Shield war die App stumm, weil sie mit *Ausgabe: Shield* startete. Behoben durch die Shield-Erkennung. Danach kam der Ton über den internen Lautsprecher.
 - Diagnose: Auf Log-Stufe *debug* (`log debug` im CLI) meldet die App jede Sekunde Signalpegel, Filter, Lautstärke und Unterläufe. Beim Stoppen der Ausgabe schreibt sie die Unterläufe auf Stufe *info*.
+- **21.12.2026, App 2.3:** alle drei Builds ohne Warnungen (`firmware/build/music_studio_v2_3_*.fap`, 2.2 in `build/alt_v2_2/`). PC-Test der Engine (`fxtest.c`, `run.c`) mit zig cc: Chaos-Test unverändert (0 Unterläufe, Kick-Pattern unverändert). Am Gerät (Offiziell 1.5.1, mit Shield) kurz geprüft: Start, DRUMS mit Pattern-Anzeige, Bildschirmschoner erscheint nach 15 s und zeigt den dösenden Delfin. **Nicht geprüft:** A+B-Wechsel hörbar, Schritt-Noten mit SHIFT (braucht die Shield-Taste), Delfin bei laufendem Pattern, Momentum/Unleashed am Gerät.
 - **19.12.2026, App 2.2 auf allen drei Firmwares am Gerät getestet** (derselbe Flipper, nacheinander umgeflasht, danach zurück auf Offiziell 1.5.1 und interne Einstellungen aus der Sicherung wiederhergestellt). Je Firmware: passende `.fap` installiert (md5 geprüft), alle 6 Seiten per Bildschirmfoto, WAV über den Dateidialog geladen, Wiedergabe mit Sample + Delay 1/8 (Feedback 68) + Drive 32, App sauber beendet. Test ohne Shield (Ausgabe Flipper-Lautsprecher).
 
   | Firmware | API | Anzeige | Sample laden | Unterläufe | freier Heap (min.) |

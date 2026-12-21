@@ -105,7 +105,17 @@ typedef struct {
     /* Samples je Drum-Spur: 8 Bit, MS_SAMPLE_RATE. smp_len = 0: eingebauter Drum-Klang */
     const int8_t* volatile smp[MS_TRACKS - 1];
     volatile uint32_t smp_len[MS_TRACKS - 1];
+    /* Pattern A/B (App 2.3) */
+    volatile uint8_t pat_mode; /* MsPatA, MsPatB, MsPatAB (wechselt jeden Takt) */
+    volatile uint8_t pat_playing; /* von der Engine: welches Pattern gerade laeuft */
 } MsParams;
+
+enum {
+    MsPatA,
+    MsPatB,
+    MsPatAB,
+    MsPatModes,
+};
 
 #define MS_DLY_TIMES   5
 #define MS_SMP_MAX_LEN MS_SAMPLE_RATE /* hoechstens 1 s je Sample */
@@ -140,6 +150,7 @@ typedef enum {
     MsEvPlay,
     MsEvStop,
     MsEvDrumsOff, /* alle Drum-Stimmen sofort aus (vor dem Austausch eines Samples) */
+    MsEvPreview, /* Note a kurz anspielen (Schritt-Note bearbeiten) */
 } MsEventType;
 
 typedef struct {
@@ -162,7 +173,7 @@ bool ms_chaos_radio_running(MsChaos* chaos);
 bool ms_chaos_update_ir(MsChaos* chaos);
 
 /* audio_engine.c */
-MsEngine* ms_engine_alloc(MsParams* params, MsPattern* pattern);
+MsEngine* ms_engine_alloc(MsParams* params, MsPattern* patterns); /* patterns: Feld mit 2 Eintraegen (A, B) */
 void ms_engine_free(MsEngine* engine);
 bool ms_engine_start(MsEngine* engine, MsOutput output);
 void ms_engine_stop(MsEngine* engine);

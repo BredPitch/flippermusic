@@ -22,3 +22,10 @@ static void furi_delay_tick(uint32_t t){(void)t;}
 #define FURI_LOG_I(...)
 #define FURI_LOG_D(...)
 #define __DMB()
+/* ab App 2.2 */
+#define MIN(a, b) ((a) < (b) ? (a) : (b))
+#define MAX(a, b) ((a) > (b) ? (a) : (b))
+#define CLAMP(x, hi, lo) ((x) > (hi) ? (hi) : ((x) < (lo) ? (lo) : (x)))
+static void furi_delay_ms(uint32_t t) { (void)t; }
+static void* furi_record_open(const char* n) { (void)n; static int rec; return &rec; }
+static void furi_record_close(const char* n) { (void)n; }

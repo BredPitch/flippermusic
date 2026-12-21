@@ -7,9 +7,11 @@ static void wav(const char*fn,uint8_t*d,int n){FILE*f=fopen(fn,"wb");int sr=MS_S
 static uint32_t lcg=1; static uint32_t rr(void){lcg=lcg*1664525u+1013904223u;return lcg>>8;}
 int main(){MsParams p={.filter=70,.resonance=40,.attack=10,.release=40,.decay=40,.sustain=90,.volume=100,.wave=MsWaveSaw,.bpm=120,
   .chaos_on=true,.chaos_ir=true,.chaos_rf=true,.chaos_random=true,.chaos_depth=64,.ir_ready=true};
- MsPattern pat;memset(&pat,0,sizeof pat);for(int i=0;i<16;i++){pat.notes[i]=MS_NO_NOTE;pat.chaos_notes[i]=MS_NO_NOTE;}
+ MsPattern pats[2];memset(pats,0,sizeof pats);MsPattern*pp=&pats[0];
+ #define pat (*pp)
+for(int i=0;i<16;i++){pat.notes[i]=MS_NO_NOTE;pat.chaos_notes[i]=MS_NO_NOTE;}
  for(int i=0;i<16;i+=4)pat.steps[0][i]=1;pat.steps[1][4]=pat.steps[1][12]=1;for(int i=0;i<16;i+=2)pat.steps[2][i]=1;
- MsEngine*e=ms_engine_alloc(&p,&pat);const int SEC=MS_SAMPLE_RATE;int N=SEC*16;uint8_t*out=malloc(N);
+ memcpy(&pats[1],&pats[0],sizeof(MsPattern));MsEngine*e=ms_engine_alloc(&p,pats);const int SEC=MS_SAMPLE_RATE;int N=SEC*16;uint8_t*out=malloc(N);
  /* Puffer vorfuellen wie ms_engine_start */
  e->rb_r=0;for(int i=0;i<128;i++)e->rb[i]=128;e->rb_w=128;
  ms_engine_send(e,MsEvPlay,0,0);
