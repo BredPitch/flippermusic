@@ -7,6 +7,12 @@ Drum-Machine und Synthesizer als Erweiterungsplatine für den Flipper Zero – e
 - **App:** Music Studio 2.7 – eigene Klangerzeugung (8-Bit-PWM, 15.625 Hz), Seiten DRUMS, SYNTH, KIT, FX, SOUND, CHAOS,
   WAV-Samples, SHIFT-Potiebene, Pattern A/B, Bildschirmschoner mit Delfin und Acid-Smiley, MIDI über J3, Chaos-Modus mit IR- und 433-MHz-Empfang (nur Empfang)
 
+## Selber nachbauen (build your own)
+
+Alles Nötige für den Nachbau auf Lochraster oder Steckbrett liegt in [`hardware/diy_build/`](hardware/diy_build/README.md) (Englisch):
+[Schaltplan als PDF](hardware/diy_build/schematic.pdf), [Verdrahtungsliste zum Abhaken](hardware/diy_build/WIRING.md), Teileliste und Prüfschritte.
+Wer die Platine selbst bestellen will, findet dort auch den Link zu den Gerber-Daten.
+
 ## Wo liegt was
 
 | Ordner | Inhalt |
@@ -15,7 +21,8 @@ Drum-Machine und Synthesizer als Erweiterungsplatine für den Flipper Zero – e
 | `firmware/klanglabor_emulator/` | App als WebAssembly für das Klanglabor (noch Stand App 2.1) |
 | `firmware/build/` | fertige `.fap`-Dateien für Offiziell 1.5.1, Momentum mntm-012, Unleashed unlshd-097 |
 | `firmware/samples/` | selbst erzeugte Beispiel-WAVs für die KIT-Seite |
-| `hardware/music_shield_v2_5/` | aktuelle Platine (Layout-Skripte, KiCad-Datei, BOM, Prüfbericht) |
+| `hardware/diy_build/` | Nachbau ohne Kit: Schaltplan, Verdrahtungsliste, Anleitung (Englisch) |
+| `hardware/music_shield_v2_5/` | aktuelle Platine (KiCad-Projekt mit Schaltplan und Layout, Skripte, BOM, Prüfbericht) |
 | `hardware/fertigung/` | Gerber-/Bohrdaten und Bestellunterlagen |
 | `hardware/theremin_addon/` | Theremin-Aufsteckplatine Rev 1.0 |
 | `hardware/midi_kabel/` | MIDI-Kabel für J3 (Bauteile im Kabel, keine Platine) |

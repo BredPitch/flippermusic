@@ -187,6 +187,12 @@ Bericht: `hardware/fertigung/LEITERPLATTEN_ANBIETER.md`
 - **Geprüft:** Klang bitgleich mit 2.6 (400 Zufallsläufe am PC), alle drei Firmwares am Gerät (Tabelle in der App-README).
 - **Befund:** RV4 springt weiterhin ohne Berührung (Mittelwert 70–84, bis 24 Stufen je Sekunde; die anderen höchstens 2). Hardware prüfen.
 
+### 2.15 Schaltplan und Nachbau-Anleitung (22.12.2026)
+- Schaltplan zu Rev 2.5 als KiCad-Datei (`hardware/music_shield_v2_5/schematic.py` erzeugt ihn), PDF, Verdrahtungsliste und
+  Lochraster-Anleitung in `hardware/diy_build/`. Netzliste stimmt mit der Platine überein (32 Bauteile, 26 Netze, 90 Pins), ERC und DRC ohne Fehler.
+- App-Katalog: Manifest und PR-Text auf 2.7, `tools/bundle.py` bestanden. Es gibt noch keinen Pull Request.
+- **Offen:** Lochraster-Aufbau nicht ausprobiert; Screenshots `ss0`–`ss6` mit qFlipper neu aufnehmen (Katalogregel); Hardware-Lizenz festlegen.
+
 ---
 
 ## 3. Aktueller Stand (was gilt)

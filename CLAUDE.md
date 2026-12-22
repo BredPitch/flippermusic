@@ -21,7 +21,9 @@ und `hardware/fertigung/BESTELLUNG.md` (Bestellpaket, Preise, Prüfergebnis).
 - `hardware/` – Platinen und Unterlagen
   - `music_shield_v2_5/` – **aktuelle Platine**: generate_layout.py (Platzierung),
     route_layout.py (Router), build.py (Prüfung + KiCad/HTML/BOM), routing.json,
-    music_shield_v2_5.kicad_pcb/.kicad_pro, bom.csv, pruefbericht.txt
+    music_shield_v2_5.kicad_pcb/.kicad_pro, bom.csv, pruefbericht.txt; schematic.py erzeugt den Schaltplan
+    (.kicad_sch, MusicShield.kicad_sym) und vergleicht ihn Pin für Pin mit der Platine
+  - `diy_build/` – Nachbau ohne Kit (Englisch): README.md, schematic.pdf/.svg und WIRING.md (beide von schematic.py erzeugt)
   - `theremin_addon/` – Theremin-Aufsteckplatine Rev 1.0 (70 × 38 mm)
   - `midi_kabel/` – MIDI-Kabel für J3 (Bauteile im Kabel, keine Platine): MIDI_KABEL.md
   - `fertigung/` – Gerber-/Bohrdaten, gerber_export.py, gerber_check.py, footprint_check.py,
