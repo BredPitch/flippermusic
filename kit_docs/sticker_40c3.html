@@ -10,6 +10,10 @@
 
   URL parameters:
     ?mode=sheet   (default) A4 sheet, 21 labels 63.5 x 38.1 mm (Avery Zweckform L7160 layout, 3 x 7)
+    ?mode=sheet105  A4 sheet, 10 labels 105 x 57 mm (2 x 5, 6 mm top/bottom margin, no side margin);
+                  artwork 95 x 47 mm, so a 5 mm white frame stays on every label
+                  (hides feed errors and keeps clear of the printer's non-printable edge)
+    &guides=1     sheet105 only: draw the label outlines, for a test print on plain paper
     ?mode=single  one sticker with 2 mm bleed on every side (for sticker print shops)
     ?mode=preview one sticker, enlarged on screen
     &theme=light  light variant (saves toner)
@@ -61,6 +65,7 @@
     <rect x="37.6" y="3" width="22.9" height="4.4" fill="none" stroke="var(--acc)" stroke-width="0.35"/>
     <text x="49.05" y="6.55" text-anchor="middle" class="t-jersey" font-size="4.1" letter-spacing="0.1" fill="var(--acc)">40C3 EDITION</text>
 
+    <g id="p-citizen">
     <!-- knob citizen (own drawing): pot knob with scale rays, OO eyes, square-wave mouth -->
     <g stroke="var(--acc)" stroke-width="0.75" stroke-linecap="butt">
       <line x1="4.25" y1="14.31" x2="2.71" y2="13.42"/>
@@ -77,6 +82,7 @@
     <circle cx="14.55" cy="18.45" r="0.75" fill="var(--fg)"/>
     <polyline points="8.0,22.3 9.4,22.3 9.4,21.2 10.8,21.2 10.8,22.3 12.2,22.3 12.2,21.2 13.6,21.2 13.6,22.3 15.0,22.3"
               fill="none" stroke="var(--bg)" stroke-width="0.6" stroke-linejoin="miter"/>
+    </g>
 
     <!-- word mark -->
     <text x="21.6" y="15.9" class="t-hack" font-weight="700" font-size="3.55" fill="var(--fg)">MUSIC STUDIO_</text>
@@ -91,6 +97,7 @@
     </g>
 
     <!-- deco symbols -->
+    <g id="p-deco">
     <g stroke="var(--acc)" stroke-width="0.4" fill="none">
       <rect x="3.2" y="29.6" width="4.6" height="4.6"/>
       <path d="M3.2 29.6 L7.8 34.2 M7.8 29.6 L3.2 34.2"/>
@@ -101,13 +108,14 @@
     <rect x="14.8" y="29.6" width="2.3" height="4.6" fill="var(--acc)"/>
     <rect x="20.6" y="29.6" width="4.6" height="4.6" fill="var(--acc)"/>
     <polygon fill="var(--bg)" points="22.9,30.35 24.45,31.9 22.9,33.45 21.35,31.9"/>
+    </g>
 
     <!-- compliance check -->
     <text x="27.6" y="31.45" class="t-hack" font-size="1.62" fill="var(--fg)">[ ] compliant</text>
     <text x="27.6" y="34.05" class="t-hack" font-weight="700" font-size="1.62" fill="var(--fg)">[x] difficult to model</text>
 
     <!-- pixel heart -->
-    <g fill="var(--acc)">
+    <g id="p-heart" fill="var(--acc)">
       <rect x="53.6" y="29.8" width="1" height="1"/><rect x="54.7" y="29.8" width="1" height="1"/>
       <rect x="57.0" y="29.8" width="1" height="1"/><rect x="58.1" y="29.8" width="1" height="1"/>
       <rect x="52.5" y="30.9" width="1" height="1"/><rect x="53.6" y="30.9" width="1" height="1"/><rect x="54.7" y="30.9" width="1" height="1"/>
@@ -118,6 +126,33 @@
       <rect x="54.7" y="33.1" width="1" height="1"/><rect x="55.85" y="33.1" width="1" height="1"/><rect x="57.0" y="33.1" width="1" height="1"/>
       <rect x="55.85" y="34.2" width="1" height="1"/>
     </g>
+  </svg>
+</template>
+
+<!-- wide version for 105 x 57 mm labels: 77 x 38.1 units = 95 x 47 mm; data-use groups are copied from #sticker -->
+<template id="sticker-wide">
+  <svg width="95mm" height="47mm" viewBox="0 0 77 38.1" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+    <rect width="77" height="38.1" fill="var(--bg)"/>
+
+    <rect x="3" y="3" width="20.6" height="4.4" fill="var(--acc)"/>
+    <text x="4.1" y="6.05" class="t-hack" font-weight="700" font-size="1.78" fill="var(--acc-ink)">DIY SOLDERING KIT</text>
+    <rect x="51.1" y="3" width="22.9" height="4.4" fill="none" stroke="var(--acc)" stroke-width="0.35"/>
+    <text x="62.55" y="6.55" text-anchor="middle" class="t-jersey" font-size="4.1" letter-spacing="0.1" fill="var(--acc)">40C3 EDITION</text>
+
+    <g data-use="p-citizen"/>
+
+    <text x="23.4" y="15" class="t-hack" font-weight="700" font-size="6.4" fill="var(--fg)">MUSIC STUDIO_</text>
+    <text x="23.4" y="21.2" class="t-hack" font-weight="700" font-size="6.4" fill="var(--fg)">SHIELD</text>
+    <text x="23.6" y="24.9" class="t-hack" font-size="1.95" fill="var(--small)">drum machine + synth // rev 2.5</text>
+
+    <path stroke="var(--acc)" stroke-width="0.3" fill="none" d="M3 26.9 V27.9 H74 V26.9
+      M8.92 27.9 V27.3 M14.83 27.9 V26.9 M20.75 27.9 V27.3 M26.67 27.9 V26.9 M32.58 27.9 V27.3 M38.5 27.9 V26.9
+      M44.42 27.9 V27.3 M50.33 27.9 V26.9 M56.25 27.9 V27.3 M62.17 27.9 V26.9 M68.08 27.9 V27.3"/>
+
+    <g data-use="p-deco"/>
+    <text x="28.4" y="31.4" class="t-hack" font-size="1.95" fill="var(--fg)">[ ] compliant</text>
+    <text x="28.4" y="34.1" class="t-hack" font-weight="700" font-size="1.95" fill="var(--fg)">[x] difficult to model</text>
+    <g data-use="p-heart" transform="translate(13.6 0)"/>
   </svg>
 </template>
 
@@ -149,6 +184,29 @@
       svg.querySelector('rect').remove();   // bleed rect not needed, background drawn above
       l.appendChild(svg);
       sheet.appendChild(l);
+    }
+    document.body.appendChild(sheet);
+  } else if (mode === 'sheet105') {
+    // 2 x 5 labels, 105 x 57 mm: 2 x 105 = 210 mm, 6 + 5 x 57 + 6 = 297 mm
+    page.textContent = '@page { size: A4 portrait; margin: 0; }';
+    const wide = document.getElementById('sticker-wide').content;
+    for (const g of wide.querySelectorAll('[data-use]'))
+      g.append(...tpl.content.getElementById(g.dataset.use).cloneNode(true).childNodes);
+    // the heart group carries its fill on the group itself
+    wide.querySelector('[data-use="p-heart"]').setAttribute('fill', 'var(--acc)');
+    const sheet = document.createElement('div');
+    sheet.className = 'sheet';
+    for (let r = 0; r < 5; r++) for (let c = 0; c < 2; c++) {
+      const x = c * 105, y = 6 + r * 57;
+      const l = document.createElement('div');
+      l.style.cssText = `position:absolute;left:${x + 5}mm;top:${y + 5}mm`;
+      l.appendChild(wide.cloneNode(true));
+      sheet.appendChild(l);
+      if (p.get('guides')) {
+        const o = document.createElement('div');
+        o.style.cssText = `position:absolute;left:${x}mm;top:${y}mm;width:105mm;height:57mm;outline:0.2mm solid #000`;
+        sheet.appendChild(o);
+      }
     }
     document.body.appendChild(sheet);
   } else {
