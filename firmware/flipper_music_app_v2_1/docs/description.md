@@ -4,10 +4,11 @@ A drum machine and synthesizer with its own sound engine (8-bit PWM, 15.6 kHz). 
 
 ## Pages
 
-- **DRUMS**: 16-step sequencer with kick, snare, hi-hat, clap and a synth track. Every synth step can have its own note, so you can build melodies. Two patterns A and B, played alone or alternating every bar
+- **DRUMS**: 16-step sequencer with kick, snare, hi-hat, clap and a synth track. Every synth step can have its own note, so you can build melodies. Two patterns A and B, played alone or alternating every bar. Move left from step 1 to the track letter and press OK to mute a track
 - **SYNTH**: play notes live with the arrow keys, four waveforms, octave switch
 - **KIT**: tune, decay and sound of each drum, including your own WAV samples
 - **FX**: tempo-synced delay with feedback, drive, bitcrusher, swing, glide and filter envelope
+- **LFO**: moves filter, pitch or volume, synced to the tempo or free, five waveforms
 - **SOUND**: volume, envelope, tempo, patterns, output, display light, screensaver
 - **CHAOS**: the Flipper's own receivers (infrared, Sub-GHz 433.92 MHz receive only) mutate the pattern, and every remote control code gets its own sound
 
@@ -15,6 +16,7 @@ A drum machine and synthesizer with its own sound engine (8-bit PWM, 15.6 kHz). 
 
 - Knobs: filter, resonance, attack, release
 - Hold SHIFT for a second knob layer on every page
+- Turning a knob briefly shows its name and value
 - Buttons: PLAY, REC (live recording), SHIFT, CHAOS
 - Pad mode (SHIFT + REC): PLAY, REC and CHAOS play kick, snare and the selected track, or root, fifth and octave on the SYNTH page. Hold SHIFT for start/stop, record and leaving pad mode
 

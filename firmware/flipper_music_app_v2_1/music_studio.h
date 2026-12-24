@@ -10,6 +10,7 @@
 #include <furi_hal.h>
 #include <gui/gui.h>
 #include <input/input.h>
+#include "ms_math.h"
 
 /* ------------------------------------------------------------------ Audio */
 #define MS_SAMPLE_RATE  15625u /* 250 kHz PWM-Traeger / 16 (Repetition Counter) */
@@ -40,6 +41,25 @@ typedef enum {
     MsWaveTriangle,
     MsWaveCount,
 } MsWave;
+
+/* LFO (App 2.8): Ziel, Wellenform. Depth 0 = aus */
+typedef enum {
+    MsLfoFilter = 0, /* Master-Filter: Wah, Wobble (Drums und Synth) */
+    MsLfoPitch, /* Tonhoehe des Synths: Vibrato */
+    MsLfoVolume, /* Lautstaerke der ganzen Mischung: Tremolo */
+    MsLfoDests,
+} MsLfoDest;
+
+typedef enum {
+    MsLfoSine = 0,
+    MsLfoTriangle,
+    MsLfoSaw, /* faellt von oben nach unten */
+    MsLfoSquare,
+    MsLfoRandom, /* je Durchlauf ein neuer Zufallswert (Sample & Hold) */
+    MsLfoWaves,
+} MsLfoWave;
+
+#define MS_LFO_RATES 8 /* Stufen im Takt, Index = lfo_rate / 16 */
 
 /* Funk-Pulse: der Empfangs-Interrupt (chaos.c) schreibt, der Render-Thread liest.
  * Eintrag: Bit 31 = Pegel, Bits 0..30 = Dauer in us. */
@@ -91,6 +111,7 @@ typedef struct {
     /* von der Audio-Engine geschrieben, fuer die Anzeige (0..100) */
     volatile uint8_t meter_ir;
     volatile uint8_t meter_rf;
+    volatile uint8_t lfo_ph; /* Phase des LFO 0..255 */
     /* Sound-Design (App 2.2) */
     volatile int8_t tune[MS_TRACKS - 1]; /* Halbtoene -12..+12 je Drum-Spur */
     volatile uint8_t ddecay[MS_TRACKS - 1]; /* Ausklingen je Drum-Spur 0..127, 64 = normal */
@@ -114,7 +135,36 @@ typedef struct {
     volatile bool midi_clock_in; /* von der Engine: externe Clock laeuft gerade */
     /* Aufnahme (App 2.5): bei laufendem Pattern schreibt auch MIDI IN ins Pattern */
     volatile bool rec;
+    /* Stumme Spuren (App 2.8): der Sequencer laesst sie aus, live gespielte Toene klingen weiter */
+    volatile bool mute[MS_TRACKS];
+    /* LFO (App 2.8) */
+    volatile uint8_t lfo_dest; /* MsLfoDest */
+    volatile uint8_t lfo_wave; /* MsLfoWave */
+    volatile bool lfo_sync; /* true: Rate im Takt, false: Rate in Hz */
+    volatile uint8_t lfo_rate; /* 0..127, siehe ms_lfo_hz bzw. MS_LFO_RATES */
+    volatile uint8_t lfo_depth; /* 0..127, 0 = aus */
 } MsParams;
+
+/* Rate ohne Takt: 0,1 ... 12,8 Hz */
+static inline float ms_lfo_hz(uint8_t rate) {
+    return 0.1f * powf(2.0f, (float)rate * 7.0f / 127.0f);
+}
+
+/* Wellenform bei Phase ph (0..1), Ergebnis -1..1; rnd = aktueller Zufallswert */
+static inline float ms_lfo_shape(uint8_t wave, float ph, float rnd) {
+    switch(wave) {
+    case MsLfoSine:
+        return ms_sinf(2.0f * MS_PI * ph);
+    case MsLfoTriangle:
+        return ph < 0.25f ? 4.0f * ph : (ph < 0.75f ? 2.0f - 4.0f * ph : 4.0f * ph - 4.0f);
+    case MsLfoSaw:
+        return 1.0f - 2.0f * ph;
+    case MsLfoSquare:
+        return ph < 0.5f ? 1.0f : -1.0f;
+    default:
+        return rnd;
+    }
+}
 
 enum {
     MsSyncSend,
@@ -151,6 +201,14 @@ static inline uint8_t ms_step_note(const MsPattern* pat, const MsParams* p, uint
     if(p->chaos_on && p->chaos_random && pat->chaos_notes[s] != MS_NO_NOTE)
         return pat->chaos_notes[s] == MS_REST ? MS_NO_NOTE : pat->chaos_notes[s];
     return pat->notes[s];
+}
+
+/* Was der Sequencer wirklich spielt: wie oben, aber ohne stumme Spuren */
+static inline bool ms_step_heard(const MsPattern* pat, const MsParams* p, uint8_t t, uint8_t s) {
+    return !p->mute[t] && ms_step_on(pat, p, t, s);
+}
+static inline uint8_t ms_note_heard(const MsPattern* pat, const MsParams* p, uint8_t s) {
+    return p->mute[MS_TRACK_SYN] ? MS_NO_NOTE : ms_step_note(pat, p, s);
 }
 
 /* Ereignisse UI -> Audio-Engine */

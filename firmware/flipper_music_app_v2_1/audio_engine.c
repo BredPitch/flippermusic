@@ -147,6 +147,7 @@ typedef struct {
     float atk_inc, dec_k, sus, rel_k;
     float glide_k; /* Anteil je Sample, um den die Tonhoehe zum Ziel gleitet */
     float pluck_k; /* Ausklingen des Chaos-Tons */
+    float pitch; /* LFO auf die Tonhoehe: Frequenzfaktor, 1 = aus */
     uint8_t wave;
 } EnvCoeffs;
 
@@ -232,6 +233,11 @@ struct MsEngine {
     float dly_lp; /* Tiefpass in der Rueckkopplung (analoger Charakter) */
     uint8_t crush_cnt;
     float crush_hold;
+
+    /* LFO (App 2.8) */
+    float lfo_ph; /* Phase 0..1 */
+    float lfo_rnd; /* Zufallswert des laufenden Durchgangs */
+    float lfo_gain; /* Lautstaerke am Ende des letzten Blocks, 1 = unveraendert */
 
     /* MIDI (App 2.4) */
     MsMidi* midi;
@@ -546,7 +552,7 @@ static inline __attribute__((always_inline)) float
             }
             break;
         }
-    const float p = v->ph, dt = v->dt;
+    const float p = v->ph, dt = v->dt * c->pitch;
     float x;
     switch(wave) {
     case MsWaveSine:
@@ -579,7 +585,10 @@ static inline __attribute__((always_inline)) float
 static MS_HOT void
     synth_mix(const MsEngine* e, SynthVoice* voice, const EnvCoeffs* coeffs, float* mix, size_t n) {
     SynthVoice v = *voice; /* lokale Kopien bleiben in Registern */
-    const EnvCoeffs c = *coeffs;
+    EnvCoeffs c = *coeffs;
+    /* sehr hohe Noten: die Phase darf je Sample hoechstens um einen Durchlauf wachsen */
+    const float top = MAX(v.dt, v.dt_target);
+    if(c.pitch * top > 0.95f) c.pitch = 0.95f / top;
     switch(c.wave) {
     case MsWaveSine:
         for(size_t i = 0; i < n && v.active; i++)
@@ -692,13 +701,13 @@ static MS_COLD void seq_do_step(MsEngine* e) {
     static const uint8_t dn[4] = {36, 38, 42, 39}; /* GM-Drums: Kick, Snare, HiHat, Clap */
     midi_drums_off(e);
     for(size_t t = 0; t < 4; t++) {
-        if(ms_step_on(e->pat, e->p, t, s)) {
+        if(ms_step_heard(e->pat, e->p, t, s)) {
             drum_trigger(e, map[t], 1.0f);
             midi_note(e, MIDI_DRUM_CH, dn[t], true);
             e->drum_out |= (uint8_t)(1u << t);
         }
     }
-    const uint8_t note = ms_step_note(e->pat, e->p, s);
+    const uint8_t note = ms_note_heard(e->pat, e->p, s);
     if(note != MS_NO_NOTE) {
         synth_note_on(e, note, KEY_SEQ, false, false);
         e->seq_gate = (e->step_len * 4u) / 5u; /* Note klingt 80 % des Schritts */
@@ -1139,6 +1148,36 @@ static void dly_clear(MsEngine* e, int16_t* dly, size_t n) {
     e->dly_clean += n;
 }
 
+/* LFO einen Block (4 ms) weiterstellen, Ergebnis -1..1. Im Takt haengt die Phase an der Sequencer-Position,
+ * damit z. B. "1 bar" immer auf Schritt 1 beginnt; bei Stopp laeuft er im selben Tempo frei weiter. */
+static MS_COLD float lfo_block(MsEngine* e, size_t n) {
+    static const float steps[MS_LFO_RATES] = {
+        64.0f, 32.0f, 16.0f, 8.0f, 4.0f, 2.0f, 4.0f / 3.0f, 1.0f};
+    MsParams* p = e->p;
+    float ph = e->lfo_ph;
+    if(!p->lfo_sync) {
+        ph += ms_lfo_hz(p->lfo_rate) * (float)n / SR;
+    } else {
+        const float period = steps[(p->lfo_rate >> 4) % MS_LFO_RATES];
+        if(e->playing) {
+            const uint32_t swing = (e->step_len * p->swing) / 381u;
+            const uint32_t len = (e->step % 2 == 0) ? e->step_len + swing : e->step_len - swing;
+            float rest = len ? (float)e->countdown / (float)len : 0.0f; /* Rest des Schritts */
+            if(rest > 1.0f) rest = 1.0f;
+            /* + 64: positiv auch direkt vor dem Taktwechsel (alle Perioden teilen 64 Schritte) */
+            ph = (float)((e->step_abs + 1u) % 64u + 64u) - rest;
+            ph /= period;
+        } else {
+            ph += (float)n / (period * (float)step_samples(p->bpm));
+        }
+    }
+    ph -= (float)(int)ph;
+    if(ph < e->lfo_ph) e->lfo_rnd = noise_next(e); /* neuer Durchgang */
+    e->lfo_ph = ph;
+    p->lfo_ph = (uint8_t)(ph * 255.0f);
+    return ms_lfo_shape(p->lfo_wave, ph, e->lfo_rnd);
+}
+
 static MS_HOT void render_block(MsEngine* e, uint8_t* out, size_t n) {
     MsParams* p = e->p;
     const float rf_open = chaos_block(e, n);
@@ -1164,6 +1203,16 @@ static MS_HOT void render_block(MsEngine* e, uint8_t* out, size_t n) {
         co->glide = glide;
     }
     co->env.wave = p->wave;
+    /* LFO: wirkt auf genau ein Ziel, Tiefe 0 kostet nichts */
+    const uint8_t lfo_depth = p->lfo_depth, lfo_dest = p->lfo_dest;
+    const float lfo_d = (float)lfo_depth / 127.0f;
+    const float lfo = lfo_depth ? lfo_block(e, n) : 0.0f;
+    /* Tonhoehe: quadratisch, damit feines Vibrato gut einstellbar ist; ganz auf = +-1 Oktave */
+    co->env.pitch = (lfo_depth && lfo_dest == MsLfoPitch) ? powf(2.0f, lfo * lfo_d * lfo_d) : 1.0f;
+    const float gain0 = e->lfo_gain;
+    const float gain1 =
+        (lfo_depth && lfo_dest == MsLfoVolume) ? 1.0f - lfo_d * (0.5f - 0.5f * lfo) : 1.0f;
+    e->lfo_gain = gain1;
     /* ENV MOD: lauteste Synth-Stimme (Stand vom letzten Block) oeffnet das Filter, wie beim 303 */
     float env_now = 0.0f;
     for(size_t v = 0; v < MS_SYNTH_VOICES; v++)
@@ -1174,6 +1223,10 @@ static MS_HOT void render_block(MsEngine* e, uint8_t* out, size_t n) {
     const float em = (float)p->envmod / 127.0f;
     float fpos =
         (float)p->filter / 127.0f * (1.0f - 0.45f * em) + rf_open * 0.7f + em * env_now * 0.9f;
+    if(lfo_depth && lfo_dest == MsLfoFilter) {
+        fpos += lfo * lfo_d * 0.5f;
+        if(fpos < 0.0f) fpos = 0.0f;
+    }
     if(fpos > 1.0f) fpos = 1.0f;
     if(!co->valid || co->fpos != fpos || co->resonance != resonance) {
         float fc = 60.0f * powf(2.0f, fpos * 7.4f);
@@ -1361,6 +1414,14 @@ static MS_HOT void render_block(MsEngine* e, uint8_t* out, size_t n) {
                 mix[k] = e->crush_hold;
             }
         }
+        if(gain0 != 1.0f || gain1 != 1.0f) { /* Tremolo, ueber den Block gleitend (kein Knacken) */
+            const float inc = (gain1 - gain0) / (float)n;
+            float g = gain0 + inc * (float)i;
+            for(size_t k = 0; k < m; k++) {
+                g += inc;
+                mix[k] *= g;
+            }
+        }
         for(size_t k = 0; k < m; k++) {
             float s = mix[k] * vol;
             /* weiche Begrenzung */
@@ -1458,6 +1519,7 @@ MsEngine* ms_engine_alloc(MsParams* params, MsPattern* patterns) {
     e->pats = patterns;
     e->pat = &patterns[0];
     e->step = -1;
+    e->lfo_gain = 1.0f;
     e->seq_out = MS_NO_NOTE;
     e->live_out = MS_NO_NOTE;
     e->noise = furi_hal_random_get() | 1u; /* Startwert fuer Rauschen und Chaos-Zufall, nie 0 */

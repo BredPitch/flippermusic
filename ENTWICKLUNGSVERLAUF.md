@@ -216,6 +216,15 @@ Bericht: `hardware/fertigung/LEITERPLATTEN_ANBIETER.md`
   beidseitig der Stelle trennen und mit einem isolierten Draht von RV4 Pin 2 zu J1B Pin 16 überbrücken.
 - Das Springen des RELEASE-Potis (2.13, 2.14) passt zur selben Ursache: Über die wacklige Verbindung zieht R3 die Poti-Spannung hoch.
 
+### 2.17 LFO, Wertanzeige und Stummschalten (24.12.2026, App 2.8)
+- **Wunsch des Nutzers:** Bedienung verbessern: LFO, beim Drehen der Potis kurz den Wert sehen, Drum-Spuren einzeln stummschalten.
+- **LFO** als eigene Seite, damit alle vier Potis mit SHIFT darauf liegen. Ein LFO, ein Ziel (Filter, Pitch, Volume); Depth 0 = aus.
+- **Wertanzeige** in der Hilfezeile, verdeckt also nichts. Springende Potis (RV4, siehe 2.13) werden erkannt und brauchen einen größeren Weg.
+  PC-Rechnung: bei Sprüngen von 10 Stufen nach den ersten Sekunden keine Fehlanzeige mehr; bei 24 Stufen erscheint sie erst ab ca. 34 Stufen Drehung.
+- **Mute** über den Spurbuchstaben links von Schritt 1, geht damit auch ohne Shield (kein SHIFT nötig). Gilt nur für den Sequencer.
+- **Geprüft:** siehe App-README (Gerätetest 24.12.2026). **Offen:** LFO anhören, echte Potis drehen, Momentum/Unleashed am Gerät;
+  gedruckte Anleitung (`kit_docs/manual_en.html`) steht noch auf App 2.3; Katalogbilder um die LFO-Seite ergänzen, `commit_sha` im Manifest setzen.
+
 ---
 
 ## 3. Aktueller Stand (was gilt)
@@ -225,7 +234,7 @@ Bericht: `hardware/fertigung/LEITERPLATTEN_ANBIETER.md`
 | Platine | **Rev 2.5**, 70 × 56 mm | `hardware/music_shield_v2_5/` |
 | Zubehör | **Theremin-Add-on Rev 1.0**, 70 × 38 mm | `hardware/theremin_addon/` |
 | Fertigungsdaten | `music_shield_rev2_5_gerber.zip`, `theremin_addon_rev1_0_gerber.zip` | `hardware/fertigung/` |
-| App | **Music Studio 2.7** (DRUMS, SYNTH, KIT, FX, SOUND, CHAOS, MIDI über J3, Pad-Modus, Sitzung speichern) | `firmware/flipper_music_app_v2_1/` |
+| App | **Music Studio 2.8** (DRUMS, SYNTH, KIT, FX, LFO, SOUND, CHAOS, MIDI über J3, Pad-Modus, Sitzung speichern) | `firmware/flipper_music_app_v2_1/` |
 | MIDI-Kabel | Bauteile im Kabel, steckt auf J3 | `hardware/midi_kabel/` |
 | Emulator | Klanglabor (App 2.1 als WebAssembly) | `hardware/web/klanglabor.html` |
 | Archiv | Rev 1.x, 2.2, 2.3, 2.4, CHAOS-/THEREMIN-Vorschläge, App 1 und 2.0 | übrige Ordner |

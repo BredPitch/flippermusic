@@ -1,4 +1,11 @@
-# Music Studio 2.7 für Flipper Zero (mit Chaos-Modus und MIDI)
+# Music Studio 2.8 für Flipper Zero (mit Chaos-Modus und MIDI)
+
+> **Neu in 2.8 (24.12.2026): LFO, Wertanzeige, Spuren stummschalten**
+> - **LFO** (neue Seite LFO): bewegt Filter, Tonhöhe des Synths oder Lautstärke, im Takt (4 Takte … 1/16) oder frei (0,1–12,8 Hz).
+> - **Wertanzeige:** Wer an einem Poti dreht, sieht auf jeder Seite 1,5 s lang Name, Balken und Wert in der Hilfezeile, auch in der SHIFT-Ebene.
+>   Ein Poti mit Wackelkontakt wird erkannt und braucht einen größeren Weg, damit die Anzeige nicht von selbst aufgeht.
+> - **Stummschalten:** Auf DRUMS mit ◀ von Schritt 1 auf den Spurbuchstaben gehen, OK schaltet die Spur stumm. Mit ▲/▼ zur nächsten Spur.
+> - Sitzungen aus 2.7 werden weiter geladen. Ohne LFO und Mute ist der Klang bitgleich mit 2.7.
 
 > **Neu in 2.7 (22.12.2026): viel weniger Rechenzeit, gleicher Klang**
 > - **Anzeige:** Neu gezeichnet wird nur, wenn sich etwas Sichtbares ändert (höchstens 25 Bilder/s, mindestens 4; Schoner ca. 12).
@@ -111,9 +118,9 @@ Vorher startete sie immer mit *Ausgabe: Shield* und blieb ohne Shield stumm (Bef
 
 | Firmware | Datei | API |
 |---|---|---|
-| Offiziell 1.5.1 | `music_studio_v2_7_official_fw1.5.1_api88.fap` | 88.2 |
-| Momentum mntm-012 | `music_studio_v2_7_momentum_mntm-012_api87.fap` | 87.1 |
-| Unleashed unlshd-097 | `music_studio_v2_7_unleashed_unlshd-097_api88.fap` | 88.30 |
+| Offiziell 1.5.1 | `music_studio_v2_8_official_fw1.5.1_api88.fap` | 88.2 |
+| Momentum mntm-012 | `music_studio_v2_8_momentum_mntm-012_api87.fap` | 87.1 |
+| Unleashed unlshd-097 | `music_studio_v2_8_unleashed_unlshd-097_api88.fap` | 88.30 |
 
 Die Datei kommt auf die SD-Karte nach `apps/Media/`, zum Beispiel mit qFlipper oder der Flipper-App fürs Handy.
 Nach einem Firmware-Update muss die App eventuell neu gebaut werden, sonst meldet der Flipper eine API-Abweichung.
@@ -134,13 +141,14 @@ Ebenfalls neu: `application.fam` nennt die Quelldateien ausdrücklich (`sources=
 
 ## Bedienung
 
-Die App hat vier Seiten (DRUMS → SYNTH → SOUND → CHAOS). **Back kurz** wechselt zur nächsten Seite, **Back gedrückt halten** beendet die App.
+Die App hat sieben Seiten (DRUMS → SYNTH → KIT → FX → LFO → SOUND → CHAOS). **Back kurz** wechselt zur nächsten Seite, **Back gedrückt halten** beendet die App.
 
 ### Seite DRUMS (Sequencer, 16 Schritte, 5 Spuren)
 
 | Taste | Funktion |
 | --- | --- |
-| ◀ / ▶ | Schritt wählen |
+| ◀ / ▶ | Schritt wählen. Links von Schritt 1 (und rechts von Schritt 16) liegt der Spurbuchstabe |
+| OK auf dem Spurbuchstaben | Spur stumm / wieder an. Stumme Spur: Buchstabe durchgestrichen, kleine Kästchen. Gilt für Pattern A und B und für MIDI OUT; live gespielte Töne klingen weiter |
 | ▲ / ▼ | Spur wählen: Kick, Snare, HiHat, Clap, Synth |
 | OK | Schritt an/aus. Auf der Synth-Spur wird die Note gesetzt, die auf der Seite SYNTH eingestellt ist |
 | OK halten | Start / Stop |
@@ -188,6 +196,18 @@ Hinweis: Der Dateibrowser zeigt „..“ und lässt nach oben navigieren; BACK i
 | Glide | Portamento des Synths (5 ms … 0,6 s) |
 | Env mod | Hüllkurve der lautesten Synth-Stimme öffnet das Filter (303-artig, mit RESONANCE) |
 
+### Seite LFO (neu in 2.8)
+
+▲ / ▼ wählt, ◀ / ▶ ändert. Das Bild rechts zeigt einen Durchlauf, die gepunktete Linie die aktuelle Stelle.
+
+| Eintrag | Wirkung |
+| --- | --- |
+| Rate | Sync *BPM*: 4 bar, 2 bar, 1 bar, 1/2, 1/4, 1/8, 1/8T (Triole), 1/16, an Schritt 1 ausgerichtet. Sync *free*: 0,1–12,8 Hz |
+| Depth | Stärke 0–127, 0 = aus (Startwert) |
+| Target | Filter (Wah/Wobble, auf die ganze Mischung), Pitch (Vibrato des Synths, ganz auf ±1 Oktave), Volume (Tremolo der ganzen Mischung) |
+| Wave | Sine, Triangle, Saw (fallend), Square, Random (je Durchlauf ein Zufallswert) |
+| Sync | BPM / free |
+
 ### SHIFT-Potiebene (neu in 2.2)
 
 Solange SHIFT gehalten wird, steuern die Potis andere Werte; ein Kasten über der Hilfezeile zeigt die Belegung.
@@ -199,6 +219,7 @@ Das gilt auch beim Loslassen von SHIFT für die normale Ebene.
 | SYNTH | Note (Halbton in der Oktave) · Oktave (C1–C6) · Decay · Sustain |
 | DRUMS, KIT | Tune · Decay der gewählten Spur · Swing · Tempo (Synth-Spur: Glide · Env mod · Swing · Tempo) |
 | FX | Feedback · Delay mix · Drive · Crush |
+| LFO | Rate · Depth · Target · Wave |
 | SOUND | Lautstärke · Decay · Sustain · Glide |
 | CHAOS | Anteil |
 
@@ -315,6 +336,11 @@ Geprüft wurde bisher (Stand 05.11.2026, offizielle Firmware Commit 9981d9d4 vom
   | Unleashed unlshd-097 | 88.30 | 87 / 76 / 70 / 53 % | 45 KB (31 KB) | 12 Bilder/s |
 
   Volle Belegung (Offiziell): zweimal `chord.wav` plus Delay läuft, das dritte `chord.wav` wird abgelehnt (40-KB-Grenze), noch 17 KB frei. Die neue Speicherprüfung selbst ist nur am PC geprüft (Delay). Taster am Shield, MIDI-Kabel und Pad-Modus wurden dabei nicht geprüft.
+
+- **24.12.2026, App 2.8:** Alle drei Builds ohne Warnungen, `ufbt lint` ohne Befund. PC-Test: ohne LFO und Mute bitgleich mit 2.7 (400 Läufe),
+  LFO und Mute in `lfotest.c`. Am Gerät (Offiziell 1.5.1, mit Shield): Sitzung aus 2.7 geladen, DRUMS mit Mute und LFO-Seite per Bildschirmfoto,
+  Wertanzeige mit simulierten Potibewegungen (Testbuild), rund 40 s ohne Berührung keine Fehlanzeige. Alle Schritte aller Spuren plus LFO auf das Filter,
+  Lautstärke 0: 12 s Protokoll ohne Unterlauf, Audio 29 % CPU. **Nicht geprüft:** Klang des LFO mit dem Ohr, Drehen an echten Potis, Momentum und Unleashed am Gerät.
 
 **Noch nicht am Gerät geprüft:** Shield-Betrieb (Potis, Taster, LM386), CHAOS-Quellen und CPU-Last bei starkem Funkrauschen.
 Beim Test auf dem Gerät besonders auf Knacken (Pufferunterlauf, `ms_engine_underruns()`), CPU-Last

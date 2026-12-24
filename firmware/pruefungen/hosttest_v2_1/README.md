@@ -29,6 +29,13 @@ einer Meldung, CC, Program Change, Drums auf Kanal 10, SysEx) und ab App 2.5 Auf
 uvx --from ziglang python -m ziglang cc -O2 -I. miditest.c -lm -o miditest.exe && ./miditest.exe
 ```
 
+`lfotest` (App 2.8, 24.12.2026): LFO auf Lautstärke, Tonhöhe (880/220 Hz bei ±1 Oktave) und Filter, Taktbindung aller 8 Stufen mit Swing
+(Phasenfehler höchstens 0,4 %), Mute je Spur = gleiche Ausgabe wie ein Pattern ohne diese Spur.
+
+```bash
+uvx --from ziglang python -m ziglang cc -O2 -I. lfotest.c -lm -o lfotest.exe && ./lfotest.exe
+```
+
 `gleichtest` (ab App 2.7) beweist, dass ein Umbau der Audio-Engine den Klang nicht verändert: 400 zufällige Einstellungen mit je
 6 Sekunden, dabei werden laufend Regler gedreht, Drums angeschlagen und Start/Stop gedrückt. Ausgegeben wird je Lauf eine Prüfsumme über
 Audio, MIDI und Sequencer-Stand. Einmal mit der neuen, einmal mit einer alten `audio_engine.c` übersetzen und die Ausgaben vergleichen:

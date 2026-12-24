@@ -1,3 +1,6 @@
+v2.8:
+LFO page: modulate filter, pitch or volume, tempo-synced or free. Turning a knob now shows its name and value on every page. Mute single tracks: move left from step 1 to the track letter and press OK
+
 v2.7:
 Uses far less CPU time with the same sound: the screen is only redrawn when something changes and the audio engine is faster. Clear message instead of a crash when samples or the delay do not fit into memory. A noisy knob no longer keeps the light on or holds back the screensaver
 

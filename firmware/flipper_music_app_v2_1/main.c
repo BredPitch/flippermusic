@@ -3,13 +3,16 @@
  *
  * Seiten (Back kurz = naechste Seite, Back halten = beenden):
  *   DRUMS  - Sequencer: </> Schritt, ^/v Spur, OK Schritt setzen, OK halten Start/Stop
+ *            links neben Schritt 1 liegt der Spurbuchstabe: OK schaltet dort die Spur stumm
  *   SYNTH  - OK halten = Ton, ^/v Halbton, </> Oktave
  *   KIT    - je Drum-Spur Tune, Decay und Klangquelle (eingebaut oder WAV-Sample von der SD-Karte)
  *   FX     - Delay (taktsynchron, Feedback), Drive, Crush, Swing, Glide, Env-Mod
+ *   LFO    - langsame Schwingung auf Filter, Tonhoehe oder Lautstaerke, im Takt oder frei
  *   SOUND  - Einstellungen: ^/v Eintrag, </> Wert
  *   CHAOS  - Chaos-Modus: Quellen und Effekte waehlen, Pegelanzeige IR/Funk
  * SHIFT gehalten: die 4 Potis steuern eine zweite Ebene je Seite (Anzeige unten). Ein Poti
  *          uebernimmt erst, wenn es bewegt wird (kein Sprung beim Umschalten).
+ * Wer an einem Poti dreht, sieht Name, Balken und Wert kurz in der Hilfezeile (knob_popup).
  * Shield:  PLAY Start/Stop, REC Aufnahme an/aus, SHIFT halten = Zweitfunktion,
  *          4 Potis FILTER / RESONANCE / ATTACK / RELEASE (wirken live)
  *          Rev 2.4: CHAOS = Chaos-Modus an/aus, SHIFT + CHAOS = Notaus (Chaos aus, Zufall verworfen)
@@ -34,6 +37,7 @@ typedef enum {
     PageSynth,
     PageKit,
     PageFx,
+    PageLfo,
     PageSound,
     PageChaos,
     PageCount,
@@ -50,6 +54,16 @@ typedef enum {
     FxItemEnvMod,
     FxItemCount,
 } FxItem;
+
+/* Reihenfolge wie die Potis der SHIFT-Ebene */
+typedef enum {
+    LfoItemRate,
+    LfoItemDepth,
+    LfoItemDest,
+    LfoItemWave,
+    LfoItemSync,
+    LfoItemCount,
+} LfoItem;
 
 typedef enum {
     KitColTune,
@@ -114,6 +128,7 @@ typedef struct {
     Page page;
     uint8_t cursor_step;
     uint8_t cursor_track;
+    bool cursor_head; /* Cursor auf dem Spurbuchstaben (Spur stumm schalten) statt auf einem Schritt */
     uint8_t note; /* MIDI-Note des Live-Synths */
     bool note_held;
     bool rec;
@@ -128,6 +143,7 @@ typedef struct {
     bool running;
     char toast[28];
     uint32_t toast_until;
+    bool toast_keep; /* Meldung nicht von der Wertanzeige ueberdecken lassen */
     uint32_t sig_seq_seen; /* zuletzt angezeigtes Chaos-Signal */
     /* Poti-Ebenen: ein Poti wirkt erst, wenn es nach dem Umschalten bewegt wurde */
     uint8_t pot_ref[4];
@@ -152,9 +168,18 @@ typedef struct {
     /* Erkennung echter Poti-Drehungen (knobs_turned) */
     uint8_t knob_n, knob_min[4], knob_max[4], knob_ref[4];
     uint16_t knob_sum[4];
+    /* Wertanzeige beim Drehen (knob_popup) */
+    uint32_t knob_until; /* sichtbar bis, 0 = aus */
+    uint8_t knob_i; /* angezeigtes Poti */
+    uint8_t knob_pos[4]; /* Stellung, ab der eine Bewegung zaehlt */
+    uint8_t knob_warm; /* Abfragen seit dem Start: die Glaettung laeuft erst ein */
+    uint8_t knob_mean[4]; /* Mittelwert der letzten Sekunde */
+    uint8_t knob_noise[4]; /* Unruhe eines Wackelkontakts in Stufen, 0 = ruhig */
+    uint8_t knob_shaky[4]; /* unruhige Sekunden in Folge */
     int8_t saver_eat; /* Taste, deren Rest (bis Loslassen) nach dem Aufwecken verschluckt wird */
     /* FX / KIT */
     uint8_t fx_sel;
+    uint8_t lfo_sel;
     uint8_t kit_row;
     uint8_t kit_col;
     int8_t kit_load; /* Spur, fuer die der Dateidialog geoeffnet werden soll, -1 = keiner */
@@ -181,6 +206,8 @@ typedef struct {
 static const char* const track_names[MS_TRACKS] = {"Kick", "Snare", "HiHat", "Clap", "Synth"};
 static const char* const track_letters[MS_TRACKS] = {"K", "S", "H", "C", "Y"};
 static const char* const wave_names[MsWaveCount] = {"Sine", "Square", "Saw", "Triangle"};
+static const char* const lfo_dests[MsLfoDests] = {"Filter", "Pitch", "Volume"};
+static const char* const lfo_waves[MsLfoWaves] = {"Sine", "Triangle", "Saw", "Square", "Random"};
 /* Pattern, das angezeigt und bearbeitet wird: A, B oder bei A+B das gerade laufende */
 static uint8_t edit_index(App* app) {
     const uint8_t m = app->params.pat_mode;
@@ -217,6 +244,8 @@ static const char* const note_names[12] =
 static void toast(App* app, const char* text) {
     strlcpy(app->toast, text, sizeof(app->toast));
     app->toast_until = furi_get_tick() + furi_ms_to_ticks(1800);
+    app->toast_keep = false;
+    app->knob_until = 0; /* neueste Anzeige gewinnt */
     app->ui_dirty = true;
 }
 
@@ -395,7 +424,7 @@ static void fx_tick(App* app) {
     if(st < 0 || !app->params.chaos_on) return;
     const MsPattern* pat = &app->pats[app->params.pat_playing & 1u];
     const MsParams* p = &app->params;
-    if(p->chaos_vibro && ms_step_on(pat, p, 0, st)) {
+    if(p->chaos_vibro && ms_step_heard(pat, p, 0, st)) {
         notification_message(app->notif, &sequence_set_vibro_on);
         app->vibro_off_at = now + furi_ms_to_ticks(35);
     }
@@ -403,13 +432,13 @@ static void fx_tick(App* app) {
         static const NotificationSequence seq_white = {
             &message_red_255, &message_green_255, &message_blue_255, &message_do_not_reset, NULL};
         const NotificationSequence* seq = NULL;
-        if(ms_step_on(pat, p, 0, st))
+        if(ms_step_heard(pat, p, 0, st))
             seq = &sequence_set_only_red_255;
-        else if(ms_step_on(pat, p, 1, st))
+        else if(ms_step_heard(pat, p, 1, st))
             seq = &sequence_set_only_green_255;
-        else if(ms_step_on(pat, p, 3, st))
+        else if(ms_step_heard(pat, p, 3, st))
             seq = &seq_white;
-        else if(ms_step_on(pat, p, 2, st))
+        else if(ms_step_heard(pat, p, 2, st))
             seq = &sequence_set_only_blue_255;
         if(seq) {
             notification_message(app->notif, seq);
@@ -445,23 +474,31 @@ static void cycle_pattern(App* app, int dir) {
     toast(app, names[app->params.pat_mode]);
 }
 
+/* Cursor: Spurbuchstabe, Schritt 1 ... 16, dann wieder der Spurbuchstabe */
+static void cursor_move(App* app, int dir) {
+    const int n = MS_STEPS + 1;
+    const int pos = ((app->cursor_head ? 0 : app->cursor_step + 1) + n + dir) % n;
+    app->cursor_head = pos == 0;
+    if(pos) app->cursor_step = (uint8_t)(pos - 1);
+}
+
 static void input_drums(App* app, const InputEvent* ev) {
     const bool shift = app->shift_shield;
     if(ev->key == InputKeyLeft && is_step(ev)) {
         if(shift) {
             app->params.bpm = MAX(MS_BPM_MIN, app->params.bpm - 5);
         } else {
-            app->cursor_step = (app->cursor_step + MS_STEPS - 1) % MS_STEPS;
+            cursor_move(app, -1);
         }
     } else if(ev->key == InputKeyRight && is_step(ev)) {
         if(shift) {
             app->params.bpm = MIN(MS_BPM_MAX, app->params.bpm + 5);
         } else {
-            app->cursor_step = (app->cursor_step + 1) % MS_STEPS;
+            cursor_move(app, 1);
         }
     } else if(
         (ev->key == InputKeyUp || ev->key == InputKeyDown) && is_step(ev) && shift &&
-        app->cursor_track == MS_TRACK_SYN) {
+        app->cursor_track == MS_TRACK_SYN && !app->cursor_head) {
         step_note_change(
             app, ev->key == InputKeyUp ? 1 : -1); /* SHIFT + hoch/runter: Note dieses Schritts */
     } else if(ev->key == InputKeyUp && is_step(ev)) {
@@ -470,7 +507,7 @@ static void input_drums(App* app, const InputEvent* ev) {
         app->cursor_track = (app->cursor_track + 1) % MS_TRACKS;
     } else if(
         ev->key == InputKeyOk && ev->type == InputTypePress && app->rec && !shift &&
-        ms_engine_is_playing(app->engine)) {
+        !app->cursor_head && ms_engine_is_playing(app->engine)) {
         hit_track(
             app,
             app->cursor_track,
@@ -486,6 +523,8 @@ static void input_drums(App* app, const InputEvent* ev) {
                     PAT(app)->notes[i] = MS_NO_NOTE;
             }
             toast(app, "Track cleared");
+        } else if(app->cursor_head) {
+            app->params.mute[t] = !app->params.mute[t];
         } else if(app->rec && ms_engine_is_playing(app->engine)) {
             /* schon beim Druck aufgenommen */
         } else if(t < MS_TRACK_SYN) {
@@ -719,6 +758,53 @@ static void input_chaos(App* app, const InputEvent* ev) {
 static void delay_auto_on(App* app) {
     app->params.dly_time = 2;
     toast(app, "Delay on: 1/8");
+    app->toast_keep = true;
+}
+
+/* ------------------------------------------------------------------ LFO */
+static void lfo_rate_text(const MsParams* p, char* buf, size_t len) {
+    static const char* const div[MS_LFO_RATES] = {
+        "4 bar", "2 bar", "1 bar", "1/2", "1/4", "1/8", "1/8T", "1/16"};
+    if(p->lfo_sync) {
+        strlcpy(buf, div[(p->lfo_rate >> 4) % MS_LFO_RATES], len);
+    } else {
+        const uint8_t t = (uint8_t)(ms_lfo_hz(p->lfo_rate) * 10.0f + 0.5f); /* 1 ... 128 */
+        snprintf(buf, len, "%u.%u Hz", (uint8_t)(t / 10u), (uint8_t)(t % 10u));
+    }
+}
+
+static void input_lfo(App* app, const InputEvent* ev) {
+    if(!is_step(ev)) return;
+    if(ev->key == InputKeyUp) {
+        app->lfo_sel = (app->lfo_sel + LfoItemCount - 1) % LfoItemCount;
+        return;
+    }
+    if(ev->key == InputKeyDown) {
+        app->lfo_sel = (app->lfo_sel + 1) % LfoItemCount;
+        return;
+    }
+    int dir = 0;
+    if(ev->key == InputKeyRight || ev->key == InputKeyOk) dir = 1;
+    if(ev->key == InputKeyLeft) dir = -1;
+    if(!dir) return;
+    MsParams* p = &app->params;
+    const int stepw = (ev->type == InputTypeRepeat) ? 8 : 4;
+    if(app->lfo_sel == LfoItemDepth) {
+        p->lfo_depth = (uint8_t)CLAMP((int)p->lfo_depth + dir * stepw, 127, 0);
+    } else if(app->lfo_sel == LfoItemRate && !p->lfo_sync) {
+        p->lfo_rate = (uint8_t)CLAMP((int)p->lfo_rate + dir * stepw, 127, 0);
+    } else if(ev->type != InputTypeShort) {
+        return;
+    } else if(app->lfo_sel == LfoItemRate) {
+        const int k = CLAMP((p->lfo_rate >> 4) + dir, MS_LFO_RATES - 1, 0);
+        p->lfo_rate = (uint8_t)(k * 16 + 8); /* Mitte der Stufe */
+    } else if(app->lfo_sel == LfoItemDest) {
+        p->lfo_dest = (uint8_t)((p->lfo_dest + MsLfoDests + dir) % MsLfoDests);
+    } else if(app->lfo_sel == LfoItemWave) {
+        p->lfo_wave = (uint8_t)((p->lfo_wave + MsLfoWaves + dir) % MsLfoWaves);
+    } else {
+        p->lfo_sync = !p->lfo_sync;
+    }
 }
 
 static void input_fx(App* app, const InputEvent* ev) {
@@ -820,6 +906,7 @@ static void input_kit(App* app, const InputEvent* ev) {
 
 static void handle_input(App* app, const InputEvent* ev) {
     app->ui_dirty = true;
+    app->knob_until = 0; /* Seite, Spur oder Eintrag kann wechseln */
     app->last_input = furi_get_tick();
     /* Bildschirmschoner: die Taste weckt nur auf, ihr Rest bis zum Loslassen wird verschluckt */
     if(app->saver_eat >= 0 && ev->key == (InputKey)app->saver_eat) {
@@ -856,6 +943,9 @@ static void handle_input(App* app, const InputEvent* ev) {
     case PageFx:
         input_fx(app, ev);
         break;
+    case PageLfo:
+        input_lfo(app, ev);
+        break;
     case PageSound:
         input_sound(app, ev);
         break;
@@ -890,7 +980,7 @@ static void shift_pot(App* app, uint8_t i, uint8_t v) {
         if(i == 0) {
             if(t < MS_TRACK_SYN)
                 p->tune[t] = (int8_t)(v * 25 / 128 - 12);
-            else
+            else if(!app->cursor_head)
                 step_note_set(app, (uint8_t)(36 + v * 48 / 127)); /* C2 ... C6 */
         }
         if(i == 1) {
@@ -909,6 +999,12 @@ static void shift_pot(App* app, uint8_t i, uint8_t v) {
         if(i < 2 && p->dly_time == 0) delay_auto_on(app);
         if(i == 2) p->drive = v;
         if(i == 3) p->crush = v;
+        break;
+    case PageLfo:
+        if(i == 0) p->lfo_rate = v;
+        if(i == 1) p->lfo_depth = v;
+        if(i == 2) p->lfo_dest = (uint8_t)(v * MsLfoDests / 128);
+        if(i == 3) p->lfo_wave = (uint8_t)(v * MsLfoWaves / 128);
         break;
     case PageSound:
         if(i == 0) p->volume = v;
@@ -933,7 +1029,7 @@ static void shift_labels(App* app, const char* l[4]) {
     case PageDrums:
     case PageKit: {
         const uint8_t t = (app->page == PageKit) ? app->kit_row : app->cursor_track;
-        l[0] = (t < MS_TRACK_SYN) ? "Tune" : "Note";
+        l[0] = (t < MS_TRACK_SYN) ? "Tune" : (app->cursor_head ? dash : "Note");
         l[1] = (t < MS_TRACK_SYN) ? "Decay" : "Glide";
         l[2] = "Swing", l[3] = "BPM";
         break;
@@ -941,12 +1037,115 @@ static void shift_labels(App* app, const char* l[4]) {
     case PageFx:
         l[0] = "Fdback", l[1] = "DlyMix", l[2] = "Drive", l[3] = "Crush";
         break;
+    case PageLfo:
+        l[0] = "Rate", l[1] = "Depth", l[2] = "Target", l[3] = "Wave";
+        break;
     case PageSound:
         l[0] = "Volume", l[1] = "Decay", l[2] = "Sustain", l[3] = "Glide";
         break;
     default:
         l[0] = "Amount";
         break;
+    }
+}
+
+/* Name und Wert zu Poti i fuer die Wertanzeige; false: das Poti hat auf dieser Seite keine Funktion */
+static bool knob_text(App* app, uint8_t i, char* name, size_t nlen, char* val, size_t vlen) {
+    const MsParams* p = &app->params;
+    if(!app->shift_shield) {
+        static const char* const names[4] = {"Filter", "Resonance", "Attack", "Release"};
+        const uint8_t v[4] = {p->filter, p->resonance, p->attack, p->release};
+        strlcpy(name, names[i], nlen);
+        snprintf(val, vlen, "%u", v[i]);
+        return true;
+    }
+    const char* l[4];
+    shift_labels(app, l);
+    if(l[i][0] == '-') return false;
+    strlcpy(name, l[i], nlen);
+    uint8_t v = 0;
+    switch(app->page) {
+    case PageSynth:
+        if(i < 2) {
+            note_text(app->note, val, vlen);
+            return true;
+        }
+        v = (i == 2) ? p->decay : p->sustain;
+        break;
+    case PageDrums:
+    case PageKit: {
+        const uint8_t t = (app->page == PageKit) ? app->kit_row : app->cursor_track;
+        if(i < 2) snprintf(name, nlen, "%s %s", track_names[t], l[i]);
+        if(i == 0) {
+            if(t < MS_TRACK_SYN)
+                snprintf(val, vlen, "%+d", p->tune[t]);
+            else
+                note_text(PAT(app)->notes[app->cursor_step], val, vlen);
+            return true;
+        }
+        if(i == 1) v = (t < MS_TRACK_SYN) ? p->ddecay[t] : p->glide;
+        if(i == 2) v = p->swing;
+        if(i == 3) v = p->bpm;
+        break;
+    }
+    case PageFx: {
+        static const char* const names[4] = {"Feedback", "Delay mix", "Drive", "Crush"};
+        const uint8_t f[4] = {p->dly_fb, p->dly_mix, p->drive, p->crush};
+        strlcpy(name, names[i], nlen);
+        v = f[i];
+        break;
+    }
+    case PageLfo:
+        if(i == 0) {
+            lfo_rate_text(p, val, vlen);
+            return true;
+        }
+        if(i >= 2) {
+            strlcpy(
+                val,
+                i == 2 ? lfo_dests[p->lfo_dest % MsLfoDests] : lfo_waves[p->lfo_wave % MsLfoWaves],
+                vlen);
+            return true;
+        }
+        v = p->lfo_depth;
+        break;
+    case PageSound: {
+        const uint8_t f[4] = {p->volume, p->decay, p->sustain, p->glide};
+        v = f[i];
+        break;
+    }
+    default:
+        v = p->chaos_depth;
+        break;
+    }
+    snprintf(val, vlen, "%u", v);
+    return true;
+}
+
+static bool knob_popup_on(App* app) {
+    return app->knob_until && (int32_t)(app->knob_until - furi_get_tick()) > 0;
+}
+
+/* Wertanzeige oeffnen bzw. verlaengern, wenn sich ein Poti deutlich bewegt hat. Ein Poti mit Wackelkontakt
+ * (knob_noise) braucht einen groesseren Weg, sonst wuerde die Anzeige staendig aufgehen. */
+static void knob_popup(App* app, const uint8_t pots[4]) {
+    if(app->knob_warm < 25) { /* 0,5 s */
+        app->knob_warm++;
+        memcpy(app->knob_pos, pots, sizeof(app->knob_pos));
+        return;
+    }
+    const bool toast_on = app->toast_until && furi_get_tick() < app->toast_until;
+    for(uint8_t i = 0; i < 4; i++) {
+        if(!app->pot_caught[i]) continue; /* wirkt noch nicht */
+        const bool open = knob_popup_on(app) && app->knob_i == i;
+        const int noise = app->knob_noise[i];
+        if(ms_abs((int)pots[i] - (int)app->knob_pos[i]) < (open ? 2 + noise : 4 + noise * 3 / 2))
+            continue;
+        app->knob_pos[i] = pots[i];
+        if(toast_on && app->toast_keep) continue;
+        app->knob_i = i;
+        app->knob_until = furi_get_tick() + furi_ms_to_ticks(1500);
+        app->ui_dirty = true;
     }
 }
 
@@ -980,6 +1179,20 @@ static bool knobs_turned(App* app, const uint8_t pots[4]) {
     bool turned = false;
     for(size_t i = 0; i < 4; i++) {
         const uint8_t mean = (uint8_t)(app->knob_sum[i] / 50u);
+        /* Unruhe: Werte streuen, der Mittelwert bleibt. Erst ab 3 solchen Sekunden, Drehen ist kein Wackelkontakt */
+        const int spread = app->knob_max[i] - app->knob_min[i];
+        if(spread >= 4 && ms_abs((int)mean - (int)app->knob_mean[i]) * 2 < spread) {
+            if(app->knob_shaky[i] < 10) app->knob_shaky[i]++;
+        } else if(app->knob_shaky[i]) {
+            app->knob_shaky[i]--;
+        }
+        if(app->knob_shaky[i] < 3)
+            app->knob_noise[i] = 0;
+        else
+            app->knob_noise[i] = (uint8_t)MAX(MIN(spread, 20), app->knob_noise[i] - 2);
+        app->knob_mean[i] = mean;
+        if(app->knob_noise[i] && !(knob_popup_on(app) && app->knob_i == i))
+            app->knob_pos[i] = mean; /* langsames Driften zaehlt nicht als Drehen */
         if(ms_abs((int)mean - (int)app->knob_ref[i]) >= 24 ||
            app->knob_max[i] - app->knob_min[i] >= 40) {
             app->knob_ref[i] = mean;
@@ -998,7 +1211,9 @@ static void poll_shield(App* app) {
     memcpy(app->pots, pots, sizeof(pots));
     /* SHIFT-Ebene gehoert zu Seite, Spur und Schritt: wechselt eins davon, erst nach Bewegung uebernehmen */
     const uint32_t ctx = ((uint32_t)app->page << 24) | ((uint32_t)app->kit_row << 16) |
-                         ((uint32_t)app->cursor_track << 8) | app->cursor_step;
+                         ((uint32_t)app->cursor_track << 8) |
+                         (app->cursor_head ? 0x80u : app->cursor_step);
+    if(b.shift != app->shift_shield) app->knob_until = 0;
     if(b.shift != app->shift_shield || (b.shift && ctx != app->shift_ctx)) {
         for(size_t i = 0; i < 4; i++) {
             app->pot_ref[i] = pots[i];
@@ -1027,6 +1242,7 @@ static void poll_shield(App* app) {
             if(app->pot_caught[3]) app->params.release = pots[3];
         }
     }
+    if(app->pots_on) knob_popup(app, pots);
     const bool edge = (b.play && !app->buttons_prev.play) || (b.rec && !app->buttons_prev.rec) ||
                       (b.chaos && !app->buttons_prev.chaos) ||
                       (b.shift != app->buttons_prev.shift);
@@ -1136,7 +1352,14 @@ static void draw_drums(Canvas* c, App* app) {
     canvas_set_font(c, FontSecondary);
     for(uint8_t t = 0; t < MS_TRACKS; t++) {
         const int y = 12 + t * 8;
-        canvas_draw_str(c, 1, y + 7, track_letters[t]);
+        const bool muted = app->params.mute[t];
+        if(app->cursor_head && t == app->cursor_track) {
+            canvas_draw_box(c, 0, y, 9, 8);
+            canvas_set_color(c, ColorWhite);
+        }
+        canvas_draw_str(c, 2, y + 7, track_letters[t]);
+        if(muted) canvas_draw_line(c, 0, y + 3, 8, y + 3); /* stumm: Buchstabe durchgestrichen */
+        canvas_set_color(c, ColorBlack);
         for(uint8_t s = 0; s < MS_STEPS; s++) {
             const int x = 11 + s * 7;
             const MsPattern* pat = PAT(app);
@@ -1152,19 +1375,38 @@ static void draw_drums(Canvas* c, App* app) {
                 canvas_draw_frame(c, x + 1, y + 1, 5, 5);
                 canvas_draw_dot(c, x + 3, y + 3);
             } else if(changed) { /* vom Zufall entfernt: leer */
-            } else if(on)
+            } else if(on && muted) /* stumm: kleine Kaestchen */
+                canvas_draw_box(c, x + 2, y + 2, 3, 3);
+            else if(on)
                 canvas_draw_box(c, x + 1, y + 1, 5, 5);
             else if(s % 4 == 0)
                 canvas_draw_frame(c, x + 1, y + 1, 5, 5);
             else
                 canvas_draw_dot(c, x + 3, y + 3);
-            if(t == app->cursor_track && s == app->cursor_step) canvas_draw_frame(c, x, y, 7, 7);
+            if(!app->cursor_head && t == app->cursor_track && s == app->cursor_step)
+                canvas_draw_frame(c, x, y, 7, 7);
         }
     }
     if(play >= 0) canvas_draw_box(c, 11 + play * 7 + 1, 52, 5, 2);
     char buf[32];
     const uint8_t cur_note = ms_step_note(PAT(app), &app->params, app->cursor_step);
-    if(app->cursor_track == MS_TRACK_SYN && cur_note != MS_NO_NOTE) {
+    const bool cur_muted = app->params.mute[app->cursor_track];
+    if(app->cursor_head) {
+        snprintf(
+            buf,
+            sizeof(buf),
+            "%s %s  OK=%s",
+            track_names[app->cursor_track],
+            cur_muted ? "muted" : "on",
+            cur_muted ? "Unmute" : "Mute");
+    } else if(cur_muted) {
+        snprintf(
+            buf,
+            sizeof(buf),
+            "%s %u (track muted)",
+            track_names[app->cursor_track],
+            app->cursor_step + 1);
+    } else if(app->cursor_track == MS_TRACK_SYN && cur_note != MS_NO_NOTE) {
         char n[6];
         note_text(cur_note, n, sizeof(n));
         snprintf(
@@ -1186,7 +1428,8 @@ static void draw_drums(Canvas* c, App* app) {
         c,
         app,
         buf,
-        app->cursor_track == MS_TRACK_SYN ? "SHIFT: ^v Note <> BPM" : "SHIFT: <> Tempo  OK Clear");
+        (app->cursor_track == MS_TRACK_SYN && !app->cursor_head) ? "SHIFT: ^v Note <> BPM" :
+                                                                   "SHIFT: <> Tempo  OK Clear");
 }
 
 static void draw_wave_icon(Canvas* c, uint8_t wave, int x0, int y0, int w, int h) {
@@ -1409,6 +1652,54 @@ static void draw_fx(Canvas* c, App* app) {
     draw_footer(c, app, "^v Item  <> Value", "SHIFT+CHAOS = Panic");
 }
 
+static void draw_lfo(Canvas* c, App* app) {
+    draw_header(c, app, "LFO");
+    canvas_set_font(c, FontSecondary);
+    static const char* const labels[LfoItemCount] = {"Rate", "Depth", "Target", "Wave", "Sync"};
+    const MsParams* p = &app->params;
+    for(uint8_t it = 0; it < LfoItemCount; it++) {
+        const int y = 11 + it * 9;
+        char val[12];
+        if(it == LfoItemRate)
+            lfo_rate_text(p, val, sizeof(val));
+        else if(it == LfoItemDest)
+            strlcpy(val, lfo_dests[p->lfo_dest % MsLfoDests], sizeof(val));
+        else if(it == LfoItemWave)
+            strlcpy(val, lfo_waves[p->lfo_wave % MsLfoWaves], sizeof(val));
+        else if(it == LfoItemSync)
+            strlcpy(val, p->lfo_sync ? "BPM" : "free", sizeof(val));
+        else if(p->lfo_depth)
+            snprintf(val, sizeof(val), "%u", p->lfo_depth);
+        else
+            strlcpy(val, "off", sizeof(val));
+        if(it == app->lfo_sel) {
+            canvas_draw_box(c, 0, y, 77, 9);
+            canvas_set_color(c, ColorWhite);
+        }
+        canvas_draw_str(c, 2, y + 8, labels[it]);
+        canvas_draw_str_aligned(c, 75, y + 1, AlignRight, AlignTop, val);
+        canvas_set_color(c, ColorBlack);
+    }
+    /* ein Durchlauf der Schwingung, Hoehe = Tiefe; die Linie zeigt, wo der LFO gerade steht */
+    const int x0 = 81, y0 = 13, w = 47, h = 40, mid = y0 + h / 2;
+    canvas_draw_frame(c, x0, y0, w, h);
+    static const int8_t rnd[5] = {40, -75, 100, -20, 65}; /* Beispielstufen fuer Random */
+    int py = mid;
+    for(int i = 0; i < w - 2; i++) {
+        const float v = ms_lfo_shape(
+            p->lfo_wave, (float)i / (float)(w - 2), (float)rnd[i * 5 / (w - 2)] / 100.0f);
+        const int y = mid - (int)(v * (float)(h / 2 - 3) * (float)p->lfo_depth / 127.0f);
+        canvas_draw_line(c, x0 + 1 + i, i ? py : y, x0 + 1 + i, y);
+        py = y;
+    }
+    if(p->lfo_depth) {
+        const int x = x0 + 1 + p->lfo_ph * (w - 3) / 255;
+        for(int y = y0 + 1; y < y0 + h - 1; y += 2)
+            canvas_draw_dot(c, x, y);
+    }
+    draw_footer(c, app, "^v Item  <> Value", "SHIFT+CHAOS = Panic");
+}
+
 static void draw_kit(Canvas* c, App* app) {
     draw_header(c, app, "KIT");
     canvas_set_font(c, FontSecondary);
@@ -1455,6 +1746,21 @@ static void draw_shift_knobs(Canvas* c, App* app) {
         canvas_draw_str_aligned(c, 16 + i * 32, 46, AlignCenter, AlignTop, l[i]);
         if(i) canvas_draw_line(c, i * 32, 45, i * 32, 53);
     }
+}
+
+/* Wertanzeige: ersetzt fuer 1,5 s die Hilfezeile, verdeckt also nichts von der Seite */
+static void draw_knob(Canvas* c, App* app) {
+    if(!app->pots_on || !knob_popup_on(app)) return;
+    char name[18], val[10];
+    if(!knob_text(app, app->knob_i, name, sizeof(name), val, sizeof(val))) return;
+    canvas_set_font(c, FontSecondary);
+    canvas_draw_box(c, 0, 55, 128, 9);
+    canvas_set_color(c, ColorWhite);
+    canvas_draw_str(c, 2, 63, name);
+    canvas_draw_frame(c, 60, 57, 28, 5);
+    canvas_draw_box(c, 60, 57, 1 + app->pots[app->knob_i] * 27 / 127, 5);
+    canvas_draw_str_aligned(c, 126, 56, AlignRight, AlignTop, val);
+    canvas_set_color(c, ColorBlack);
 }
 
 static void draw_meter(Canvas* c, int x, const char* label, uint8_t level, bool active) {
@@ -1568,8 +1874,8 @@ static void draw_saver(Canvas* c, App* app) {
     const MsPattern* pat =
         &app->pats[s->playing ? (app->params.pat_playing & 1u) : edit_index(app)];
     for(uint8_t k = 0; k < 4; k++)
-        s->hit[k] = s->playing && ms_step_on(pat, &app->params, k, s->step);
-    const uint8_t note = s->playing ? ms_step_note(pat, &app->params, s->step) : MS_NO_NOTE;
+        s->hit[k] = s->playing && ms_step_heard(pat, &app->params, k, s->step);
+    const uint8_t note = s->playing ? ms_note_heard(pat, &app->params, s->step) : MS_NO_NOTE;
     s->note = note == MS_NO_NOTE ? -1 : (int16_t)note;
     ms_saver_draw(c, s);
 }
@@ -1593,6 +1899,9 @@ static void draw_page(Canvas* c, App* app) {
     case PageFx:
         draw_fx(c, app);
         break;
+    case PageLfo:
+        draw_lfo(c, app);
+        break;
     case PageSound:
         draw_sound(c, app);
         break;
@@ -1601,6 +1910,7 @@ static void draw_page(Canvas* c, App* app) {
         break;
     }
     draw_shift_knobs(c, app);
+    draw_knob(c, app);
 }
 
 static void draw_callback(Canvas* c, void* ctx) {
@@ -1647,6 +1957,10 @@ static bool ui_tick(App* app) {
         h = hash_bytes(h, &p->sig_seq, sizeof(p->sig_seq));
         h = hash_bytes(h, p->tune, sizeof(MsParams) - offsetof(MsParams, tune));
         if(app->page == PageChaos) h = hash_bytes(h, &p->meter_ir, 2); /* Pegel IR und Funk */
+        if(app->page == PageLfo && p->lfo_depth) { /* wandernde Linie, 44 Stellungen */
+            const uint8_t x = (uint8_t)(p->lfo_ph * 44u / 255u);
+            h = hash_bytes(h, &x, 1);
+        }
         h = hash_bytes(h, app->pats, sizeof(app->pats));
         h = hash_bytes(h, app->pots, sizeof(app->pots));
         due = app->ui_dirty || h != app->ui_hash || age >= furi_ms_to_ticks(250);
@@ -1740,6 +2054,8 @@ typedef struct {
     uint8_t pat_mode, midi_ch, midi_sync, midi_on;
     uint8_t note, light_always, saver_sel;
     char smp_file[MS_TRACKS - 1][64];
+    uint8_t mute[MS_TRACKS]; /* ab App 2.8 */
+    uint8_t lfo_dest, lfo_wave, lfo_sync, lfo_rate, lfo_depth;
 } Session;
 
 static void session_from_app(App* app, Session* f) {
@@ -1786,6 +2102,13 @@ static void session_from_app(App* app, Session* f) {
     f->note = app->note;
     f->light_always = app->light_always;
     f->saver_sel = app->saver_sel;
+    for(size_t t = 0; t < MS_TRACKS; t++)
+        f->mute[t] = p->mute[t];
+    f->lfo_dest = p->lfo_dest;
+    f->lfo_wave = p->lfo_wave;
+    f->lfo_sync = p->lfo_sync;
+    f->lfo_rate = p->lfo_rate;
+    f->lfo_depth = p->lfo_depth;
 }
 
 static uint8_t v127(uint8_t v) {
@@ -1838,6 +2161,13 @@ static void session_to_app(App* app, const Session* f) {
     app->note = (uint8_t)CLAMP(f->note, 96, 24);
     app->light_always = f->light_always != 0;
     app->saver_sel = f->saver_sel % SAVER_OPTS;
+    for(size_t t = 0; t < MS_TRACKS; t++)
+        p->mute[t] = f->mute[t] != 0;
+    p->lfo_dest = f->lfo_dest % MsLfoDests;
+    p->lfo_wave = f->lfo_wave % MsLfoWaves;
+    p->lfo_sync = f->lfo_sync != 0;
+    p->lfo_rate = v127(f->lfo_rate);
+    p->lfo_depth = v127(f->lfo_depth);
 }
 
 static void session_save(App* app) {
@@ -1918,7 +2248,9 @@ int32_t music_studio_app(void* p) {
         .ddecay = {64, 64, 64, 64},
         .dly_time = 2, /* 1/8, aber Mix 0: Delay-Mix-Regler wirkt sofort */
         .dly_fb = 48,
-        .dly_mix = 0};
+        .dly_mix = 0,
+        .lfo_sync = true, /* Tiefe 0: der LFO wirkt, sobald Depth aufgedreht wird */
+        .lfo_rate = 72}; /* 1/4 */
     for(size_t i = 0; i < 4; i++)
         app->pot_caught[i] = true; /* beim Start gelten die Potis sofort */
     app->kit_load = -1;
