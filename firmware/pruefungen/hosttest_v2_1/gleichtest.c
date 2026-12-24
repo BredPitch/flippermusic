@@ -36,7 +36,7 @@ static void turn(MsParams* p, uint32_t k) {
     case 9: p->swing = knob(); break;
     case 10: p->glide = knob(); break;
     case 11: p->envmod = knob(); break;
-    case 12: p->drive = rnd(2) ? 0 : knob(); break;
+    case 12: p->drive = rnd(2) ? 0 : knob(); if(p->drive && p->drive < 48) p->drive = 48; break; /* darunter ab App 3.1 sanfter */
     case 13: p->crush = rnd(2) ? 0 : knob(); break;
     case 14: p->dly_time = (uint8_t)rnd(MS_DLY_TIMES); break;
     case 15: p->dly_fb = knob(); break;

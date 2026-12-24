@@ -273,7 +273,7 @@ static void draw_panel(Canvas* c, const MsSaver* s) {
 }
 
 /* ---------------------------------------------------------------- Schmelzender Acid-Smiley */
-/* Alle 6 Rundgaenge des Smileys steht er 0,5 s nach MELT_AT tanzend auf der rechten Box; bei Stopp schlaeft er dort */
+/* Alle 6 Rundgaenge des Smileys steht er 0,5 s nach MELT_AT tanzend auf der rechten Box */
 #define MELT_AT    63000u
 #define MELT_EVERY 81240u
 #define MELT_GROW  4000u /* waechst in die Mitte */
@@ -308,6 +308,73 @@ static int32_t melt_time(uint32_t t) {
     if(t < MELT_AT) return -1;
     const uint32_t m = (t - MELT_AT) % MELT_EVERY;
     return m < MELT_END ? (int32_t)m : -1;
+}
+
+/* Schmelzende Buchstaben: A C links, I D rechts. 8 x 12 Zellen zu 2 x 2 Pixeln, Bit 7 = links */
+static void melt_letters(Canvas* c, uint32_t m, uint32_t beat_age, bool playing) {
+    static const uint8_t glyph[4][12] = {
+        {0x3C, 0x7E, 0xE7, 0xC3, 0xC3, 0xC3, 0xFF, 0xFF, 0xC3, 0xC3, 0xC3, 0xC3}, /* A */
+        {0x3E, 0x7F, 0xE3, 0xC0, 0xC0, 0xC0, 0xC0, 0xC0, 0xC0, 0xE3, 0x7F, 0x3E}, /* C */
+        {0xFF, 0xFF, 0x3C, 0x3C, 0x3C, 0x3C, 0x3C, 0x3C, 0x3C, 0x3C, 0xFF, 0xFF}, /* I */
+        {0xFC, 0xFE, 0xC7, 0xC3, 0xC3, 0xC3, 0xC3, 0xC3, 0xC3, 0xC7, 0xFE, 0xFC}}; /* D */
+    static const uint8_t left[4] = {2, 21, 91, 110};
+    /* je Buchstabe drei Tropfen: Spalte (Zelle), groesste Laenge */
+    static const uint8_t drip[4][3][2] = {
+        {{0, 20}, {1, 8}, {6, 14}},
+        {{2, 9}, {4, 21}, {6, 6}},
+        {{1, 15}, {3, 7}, {6, 22}},
+        {{0, 10}, {3, 19}, {5, 7}}};
+    canvas_set_color(c, ColorWhite);
+    for(int k = 0; k < 4; k++) {
+        const uint32_t t0 = MELT_GROW + (uint32_t)k * 450u; /* fallen nacheinander herein */
+        if(m < t0) continue;
+        const int soft = ramp(m, t0 + 2500u, MELT_FULL + 2000u, 0, 256);
+        const int sink = ramp(m, MELT_SINK - 1500u + (uint32_t)k * 300u, MELT_END - 2200u, 0, 256);
+        int top = ramp(m, t0, t0 + 380u, -26, 14) + sink * 46 / 256;
+        if(playing && !sink && beat_age < 150 && ((m / 480u) & 1u) == (uint32_t)(k & 1)) top--;
+        int low[8]; /* unterste Zeile je Zellenspalte: dort haengen die Tropfen */
+        for(int x = 0; x < 8; x++)
+            low[x] = -1;
+        for(int y = 0; y < 12; y++) {
+            /* unten weicher als oben: die Zeilen schwimmen seitlich und sacken nach */
+            const int sway =
+                wave(m + (uint32_t)(y * 170 + k * 500), 2300u, 2) * soft * y / (256 * 11);
+            const int py = top + y * 2 * (256 - sink) / 256 + soft * y * 4 / (256 * 11);
+            const int next =
+                top + (y + 1) * 2 * (256 - sink) / 256 + soft * (y + 1) * 4 / (256 * 11);
+            const int h =
+                MAX(1, next - py); /* bis zur naechsten Zeile, sonst reissen die Buchstaben */
+            for(int x = 0; x < 8; x++) {
+                if(!(glyph[k][y] & (0x80u >> x))) continue;
+                int n = 1;
+                while(x + n < 8 && (glyph[k][y] & (0x80u >> (x + n))))
+                    n++;
+                if(py < 64)
+                    canvas_draw_box(c, left[k] + x * 2 + sway, py, (size_t)(n * 2), (size_t)h);
+                for(int j = 0; j < n; j++)
+                    low[x + j] = py + h;
+                x += n;
+            }
+        }
+        for(int d = 0; d < 3; d++) {
+            const int x = drip[k][d][0], len = drip[k][d][1] * soft * (256 - sink) / 65536;
+            if(len < 1 || low[x] < 0) continue;
+            const int px =
+                left[k] + x * 2 + wave(m + (uint32_t)(11 * 170 + k * 500), 2300u, 2) * soft / 256;
+            canvas_draw_box(c, px, low[x] - 1, 3, (size_t)(len + 1));
+            canvas_draw_box(c, px + 1, low[x] + len, 1, 1);
+            if(soft == 256 && !sink) { /* loser Tropfen */
+                const int ph = (int)((m + (uint32_t)(d * 1100 + k * 700)) % 3300u) / 20;
+                const int y = low[x] + len + ph * ph / 250;
+                if(d == 0 && y < 62) canvas_draw_box(c, px, y, 2, 3);
+            }
+        }
+        if(soft > 150) { /* kleine Pfuetze je Buchstabe */
+            const int w =
+                (soft - 150) * 16 / 106 - ramp(m, MELT_END - 1800u, MELT_END - 1000u, 0, 16);
+            if(w > 0) canvas_draw_box(c, left[k] + 8 - w / 2, 62, (size_t)w, 2);
+        }
+    }
 }
 
 static void melt(Canvas* c, uint32_t m, uint32_t beat_age, bool playing) {
@@ -416,6 +483,99 @@ static void melt(Canvas* c, uint32_t m, uint32_t beat_age, bool playing) {
         }
 }
 
+/* ---------------------------------------------------------------- Traum (Stopp) */
+#define DREAM_WAIT  4000u /* erst schlafen */
+#define DREAM_CYCLE 20000u
+#define DREAM_LEN   15000u /* davon mit Blase, zwei Szenen im Wechsel */
+
+/* Delfin in halber Groesse (jede zweite Zeile des grossen), 24 x 16 */
+static void mini_dolphin(Canvas* c, int x, int y, bool flip, int bottom) {
+    canvas_set_color(c, ColorWhite);
+    for(uint32_t i = 0; i < spr_body.n_fill; i++) {
+        const int fx = spr_body.fill[i][0], fy = spr_body.fill[i][1],
+                  w = (spr_body.fill[i][2] + 1) / 2;
+        if((fy & 1) || !w || y + fy / 2 > bottom) continue;
+        canvas_draw_box(c, flip ? x + 24 - fx / 2 - w : x + fx / 2, y + fy / 2, (size_t)w, 1);
+    }
+    canvas_set_color(c, ColorBlack);
+    canvas_draw_box(c, flip ? x + 7 : x + 15, y + 6, 2, 3); /* Auge */
+    canvas_draw_line(c, flip ? x : x + 18, y + 12, flip ? x + 5 : x + 23, y + 12); /* Maul */
+    canvas_draw_frame(c, flip ? x + 17 : x + 4, y + 7, 3, 5); /* Kopfhoerer */
+}
+
+/* Beide traeumen dieselbe Szene: eine Blase, von jedem Schlaefer fuehren kleine Blasen hin. false = gerade keine */
+static bool dream(Canvas* c, uint32_t t) {
+    if(t < DREAM_WAIT) return false;
+    const uint32_t d = (t - DREAM_WAIT) % DREAM_CYCLE;
+    if(d >= DREAM_LEN) return false;
+    static const uint8_t dots[6][4] = {/* x, y, Radius, ab (1/10 s) */
+                                       {61, 13, 1, 1},
+                                       {104, 5, 1, 2},
+                                       {94, 3, 1, 4},
+                                       {59, 8, 1, 6},
+                                       {83, 4, 2, 6},
+                                       {70, 4, 2, 8}};
+    canvas_set_color(c, ColorWhite);
+    for(int k = 0; k < 6; k++)
+        if(d > dots[k][3] * 100u) canvas_draw_circle(c, dots[k][0], dots[k][1], dots[k][2]);
+    if(d < 1000 || d > DREAM_LEN - 250u) return true; /* am Ende platzt zuerst die grosse */
+    /* Wolke: heller Rand, innen dunkel; waechst aus der Mitte */
+    const int g = ramp(d, 1000u, 1500u, 60, 256);
+    static const int8_t puff[10][3] = {
+        {-19, 7, 7},
+        {-20, -5, 7},
+        {-10, -9, 7},
+        {1, -10, 6},
+        {11, -9, 7},
+        {20, -5, 7},
+        {20, 7, 7},
+        {10, 10, 7},
+        {-1, 11, 6},
+        {-11, 10, 7}};
+    const int bx = 28, by = 18;
+    for(int pass = 0; pass < 2; pass++) {
+        canvas_set_color(c, pass ? ColorBlack : ColorWhite);
+        for(int k = 0; k < 10; k++)
+            canvas_draw_disc(
+                c,
+                bx + puff[k][0] * g / 256,
+                by + puff[k][1] * g / 256,
+                (size_t)(puff[k][2] * g / 256 + 1 - pass));
+    }
+    canvas_draw_box(
+        c, bx - 22 * g / 256, by - 11 * g / 256, (size_t)(45 * g / 256), (size_t)(23 * g / 256));
+    if(d < 1500) return true;
+    const uint32_t beat = t / 480u; /* getraeumt wird in 125 BPM */
+    const bool hit = t % 480u < 170u;
+    if(((d - 1500u) / 6700u) % 2u == 0u) { /* Auftritt: Delfin am Pult, Smiley tanzt daneben */
+        mini_dolphin(c, bx - 25, by - 11 + (hit ? 1 : 0), false, by + 4);
+        canvas_set_color(c, ColorBlack);
+        canvas_draw_box(c, bx - 25, by + 4, 25, 9);
+        canvas_set_color(c, ColorWhite);
+        canvas_draw_line(c, bx - 21, by + 1, bx - 24, by - (hit ? 2 : 6)); /* Flosse pumpt */
+        canvas_draw_frame(c, bx - 24, by + 5, 23, 7);
+        for(uint32_t k = 0; k < 4; k++)
+            canvas_draw_box(
+                c,
+                bx - 21 + (int)k * 5,
+                by + 7,
+                (beat & 3u) == k ? 3 : 1,
+                (beat & 3u) == k ? 3 : 1);
+    } else { /* Tanz: der Delfin huepft und dreht sich zum Smiley und zurueck */
+        const bool flip = (beat & 2u) != 0u;
+        const int y = by - 7 - (hit ? 0 : 3);
+        mini_dolphin(c, bx - 23, y, flip, by + 11);
+        canvas_set_color(c, ColorWhite);
+        const int up = (beat & 1u) ? 5 : -3;
+        canvas_draw_line(c, bx - 20, y + 14, bx - 24, y + 14 - up);
+        canvas_draw_line(c, bx - 5, y + 14, bx - 1, y + 14 + up);
+        canvas_draw_line(c, bx - 19, by + 12, bx + 19, by + 12);
+    }
+    draw_smiley(c, bx + 12, by + 11, 1, SmDance, t / 240u);
+    canvas_set_color(c, ColorWhite);
+    return true;
+}
+
 /* ---------------------------------------------------------------- Szene */
 void ms_saver_draw(Canvas* c, MsSaver* s) {
     const uint32_t t = s->t;
@@ -439,6 +599,14 @@ void ms_saver_draw(Canvas* c, MsSaver* s) {
         {6, 4}, {27, 12}, {100, 6}, {121, 14}, {82, 2}, {92, 13}, {36, 5}, {25, 33}, {101, 36}};
     for(size_t i = 0; i < COUNT_OF(stars); i++)
         if(((t / 700u) + i) % 5u) canvas_draw_dot(c, stars[i][0], stars[i][1]);
+    const int32_t mt = s->playing ? melt_time(t) : -1; /* wer schlaeft, schmilzt nicht */
+    if(mt >= (int32_t)MELT_GROW && mt < (int32_t)(MELT_END - 1000u)) {
+        /* Buehne frei fuer Smiley und Buchstaben: Delfin, Pult und Boxen pausieren */
+        melt_letters(c, (uint32_t)mt, beat_age, true);
+        melt(c, (uint32_t)mt, beat_age, true);
+        canvas_set_color(c, ColorBlack);
+        return;
+    }
     if(s->playing) { /* zwei Scheinwerfer schwenken, auf den Schlag heller */
         const bool bright = beat_age < 170;
         draw_beam(c, 33, 33 + tri(t, 3400u, 24), bright);
@@ -447,17 +615,11 @@ void ms_saver_draw(Canvas* c, MsSaver* s) {
     draw_speaker(c, SPK_L, kick_age);
     draw_speaker(c, SPK_R, kick_age);
 
-    const int32_t mt = melt_time(t);
-    if(mt >= (int32_t)MELT_GROW && mt < (int32_t)(MELT_END - 1000u)) {
-        melt(
-            c, (uint32_t)mt, beat_age, s->playing); /* Buehne ist frei: Delfin und Pult pausieren */
-        canvas_set_color(c, ColorBlack);
-        return;
-    }
     const int sm_x = mt < 0 ? smiley(c, s) : SM_BOX_R;
 
     /* Delfin: taucht zu Beginn hinter dem Pult auf, wippt und wiegt sich im Takt, schlaeft bei Stopp */
-    int dx = 38, dy = 13;
+    int dx = s->playing ? 38 : 50,
+        dy = 13; /* schlafend weiter rechts: links ist Platz fuer die Traumblase */
     if(s->playing) {
         dy = beat_age < 150 ? 4 : (beat_age < 260 ? 3 : 2);
         dx += ((s->step / 4) % 2) ? 1 : -1;
@@ -530,11 +692,13 @@ void ms_saver_draw(Canvas* c, MsSaver* s) {
             if(y > 5 && (x - sm_x > 16 || sm_x - x > 16)) draw_note_glyph(c, x, y);
         }
     } else {
-        /* Zzz */
-        const uint32_t ph = (t / 450u) % 6u;
-        canvas_set_font(c, FontSecondary);
-        canvas_draw_str(c, dx + 40 + (int)ph * 2, 18 - (int)ph * 2, "z");
-        if(ph > 2) canvas_draw_str(c, dx + 46 + (int)ph, 12 - (int)ph, "Z");
+        /* Traumblase oder Zzz */
+        if(!dream(c, t)) {
+            const uint32_t ph = (t / 450u) % 6u;
+            canvas_set_font(c, FontSecondary);
+            canvas_draw_str(c, dx + 38 + (int)ph * 2, 18 - (int)ph * 2, "z");
+            if(ph > 2) canvas_draw_str(c, dx + 43 + (int)ph, 12 - (int)ph, "Z");
+        }
     }
     if(mt >= 0)
         melt(

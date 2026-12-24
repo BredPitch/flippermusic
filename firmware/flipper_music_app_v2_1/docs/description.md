@@ -33,7 +33,7 @@ Patterns A and B and all settings are saved when you leave the app and come back
 
 ## Screensaver
 
-After a few seconds without input a dolphin with headphones jams along on stage to your pattern while an acid smiley dances across the speakers. After about a minute the smiley grows and melts. Both fall asleep when the music stops. Any key brings you back.
+After a few seconds without input a dolphin with headphones jams along on stage to your pattern while an acid smiley dances across the speakers. After about a minute the smiley grows and melts. Both fall asleep and dream of the show when the music stops. Any key brings you back.
 
 ## Samples
 

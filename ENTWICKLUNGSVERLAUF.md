@@ -239,8 +239,16 @@ Bericht: `hardware/fertigung/LEITERPLATTEN_ANBIETER.md`
 - Halt: 3 s nach der letzten Taste, dann am nächsten Taktende weiter.
 - Schmelzszene: eigene Zeichnung per Formel (keine fremde Grafik), Delfin und Pult pausieren solange.
 - **Geprüft:** PC-Tests; am Flipper (Offiziell 1.5.1): BASS, SETS (Laden bei laufendem Pattern, Speichern, Überschreibschutz, Undo), Pattern-Halt und Schmelzszene bedient; alle Spuren, Bass, Delay und Drive
-  gleichzeitig ohne Unterlauf in zwei 12-s-Messfenstern, Audio ca. 23 % CPU, mindestens 19 KB Speicher frei. Klang nur gemessen, nicht gehört.
+  gleichzeitig ohne Unterlauf in zwei 12-s-Messfenstern, Audio ca. 38 % CPU (nachgemessen), rund 7 KB Speicher frei im ungünstigsten Moment mit Delay, ohne Delay 19 KB. Klang nur gemessen, nicht gehört.
 - **Offen:** Klang des Basses und der Presets nach Gehör, echtes Drehen der Potis auf BASS, Momentum/Unleashed am Gerät, Bass über MIDI.
+
+### 2.20 Bass-Regler, Drive, ACID und Traumblase (24.12.2026, App 3.1)
+- **Rückmeldung des Nutzers nach dem Hören:** Auf BASS wirkt nur der Cutoff, Env mod kaum; Drive der Presets klingt an der Anlage kratzig; im Schlaf soll der Smiley nicht schmelzen, dafür eine Traumblase; Buchstaben A C / I D neben dem Smiley.
+- **Ursache Bass (gemessen):** Das Master-Filter lag dahinter und verschluckte die Obertöne. Außerdem war das Bassfilter im Begrenzer (keine Resonanz), und der Decay-Bereich war viel länger als ein Ton (ca. 70 ms).
+  Jetzt mischt sich der Bass hinter dem Master-Filter ein. Klangunterschied über den Reglerweg bei fast geschlossenem Master-Filter: Resonance 1,4 → 10 dB, Env mod 1,1 → 8,5 dB, Decay 0,3 → 10,5 dB.
+- **Drive** wird sanft eingeblendet; Presets nur noch 0–10 (Bass im Acid-Preset 14 statt 52).
+- **Geprüft:** PC-Tests; am Flipper stumm ohne Unterlauf, Audio 39 % CPU (3.0 unter gleichen Bedingungen 38 %), ACID-Szene und Traum per Bildschirmfoto.
+- **Offen:** Urteil des Nutzers nach Gehör an der Anlage.
 
 ---
 
@@ -251,7 +259,7 @@ Bericht: `hardware/fertigung/LEITERPLATTEN_ANBIETER.md`
 | Platine | **Rev 2.5**, 70 × 56 mm | `hardware/music_shield_v2_5/` |
 | Zubehör | **Theremin-Add-on Rev 1.0**, 70 × 38 mm | `hardware/theremin_addon/` |
 | Fertigungsdaten | `music_shield_rev2_5_gerber.zip`, `theremin_addon_rev1_0_gerber.zip` | `hardware/fertigung/` |
-| App | **Music Studio 3.0** (DRUMS, SYNTH, BASS, KIT, FX, LFO, SOUND, CHAOS, SETS, MIDI über J3, Pad-Modus, Sitzung speichern) | `firmware/flipper_music_app_v2_1/` |
+| App | **Music Studio 3.1** (DRUMS, SYNTH, BASS, KIT, FX, LFO, SOUND, CHAOS, SETS, MIDI über J3, Pad-Modus, Sitzung speichern) | `firmware/flipper_music_app_v2_1/` |
 | MIDI-Kabel | Bauteile im Kabel, steckt auf J3 | `hardware/midi_kabel/` |
 | Emulator | Klanglabor (App 2.1 als WebAssembly) | `hardware/web/klanglabor.html` |
 | Archiv | Rev 1.x, 2.2, 2.3, 2.4, CHAOS-/THEREMIN-Vorschläge, App 1 und 2.0 | übrige Ordner |

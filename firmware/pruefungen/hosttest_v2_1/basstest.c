@@ -47,6 +47,23 @@ static void wav(const char* dir, const char* name, int n) {
     fwrite(h, 4, 11, f); fwrite(out, 1, n, f); fclose(f);
 }
 
+/* Klangunterschied zwischen zwei Reglerstellungen: mittlerer Abstand der Pegel in 20 Baendern (dB), lauteste Baender zaehlen */
+static void bands(double* b) {
+    for(int k = 0; k < 20; k++) {
+        const double f = 60 * pow(2, k * 0.33); double q = 0;
+        for(int j = 0; j < 40; j++) { double re = 0, im = 0; const double w = 2 * 3.14159265358979 * f * (1 + 0.004 * (j % 5 - 2)) / 15625;
+            for(int i = 0; i < 390; i++) { const double x = (out[i + j * 390] - 128) / 127.0; re += x * cos(w * i); im += x * sin(w * i); } q += re * re + im * im; }
+        b[k] = 10 * log10(q / 40 / 390 + 1e-5);
+    }
+}
+static void bass_line(void) { static const uint8_t n[8] = {33, 33, 45, 0, 36, 33, 0, 43}; for(int i = 0; i < 16; i++) { pat[0].bass[i] = n[i & 7] ? n[i & 7] : MS_NO_NOTE; pat[0].bflag[i] = i % 5 == 0; } }
+static double effect(volatile uint8_t* v, int a, int b, int filter) {
+    double x[20], y[20], d = 0;
+    for(int k = 0; k < 2; k++) { reset(); bass_line(); p.filter = (uint8_t)filter; *v = (uint8_t)(k ? b : a); MsEngine* e = start(); for(int i = 0; i < 15680; i += 64) block(e, i); free(e); bands(k ? y : x); }
+    for(int k = 0; k < 20; k++) d += fabs(x[k] - y[k]);
+    return d / 20;
+}
+
 int main(int argc, char** argv) {
     /* 1. Generator: 20.000 Linien */
     bool ok = true; int same = 0; MsPattern a, b;
@@ -98,6 +115,18 @@ int main(int argc, char** argv) {
     }
     printf("  groesster Filterzustand %.2f\n", peak);
     check(ok, "Filter stabil bei Extremwerten");
+
+    /* Regler muessen deutlich hoerbar sein, auch wenn das Master-Filter weit zu ist */
+    {
+        volatile uint8_t* const v[] = {&p.bass_cut, &p.bass_res, &p.bass_env, &p.bass_dec, &p.bass_acc, &p.bass_drive};
+        static const char* const nm[] = {"Cutoff", "Resonance", "Env mod", "Decay", "Accent", "Drive"};
+        printf("  Unterschied in dB      0->64  64->127 | Master-Filter 48:  0->64  64->127\n");
+        for(int k = 0; k < 6; k++) {
+            const double a1 = effect(v[k], 0, 64, 127), a2 = effect(v[k], 64, 127, 127), b1 = effect(v[k], 0, 64, 48), b2 = effect(v[k], 64, 127, 48);
+            printf("  %-18s %8.1f %8.1f %26.1f %8.1f\n", nm[k], a1, a2, b1, b2);
+            check(a1 + a2 > (k >= 4 ? 3 : 7) && b1 + b2 > (k >= 4 ? 3 : 7), nm[k]); /* Akzent trifft nur jeden 5. Schritt, Drive soll sanft bleiben */
+        }
+    }
 
     /* 5. A+B: halten und danach weiterlaufen */
     reset(); p.pat_mode = MsPatAB; e = start(); const int bar = (int)step_samples(128) * 16; char seq[13] = {0};

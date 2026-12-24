@@ -628,7 +628,9 @@ static MS_HOT void
 }
 
 /* ------------------------------------------------------------------ Bass */
-#define BASS_HOLD 0x7FFFFFFFu /* Tondauer bis zum naechsten Schritt (Slide) */
+/* DRIVE setzt sanft ein: bis DRIVE_FULL wird das verzerrte Signal eingeblendet. Vorher war schon Stufe 1 deutlich verzerrt */
+#define DRIVE_FULL 48.0f
+#define BASS_HOLD  0x7FFFFFFFu /* Tondauer bis zum naechsten Schritt (Slide) */
 
 static void bass_note_on(MsEngine* e, uint8_t note, uint8_t flags, uint32_t gate) {
     BassVoice* b = &e->bass;
@@ -656,27 +658,29 @@ static void bass_note_off(MsEngine* e) {
 static MS_HOT void bass_mix(MsEngine* e, float* mix, size_t n) {
     const MsParams* p = e->p;
     BassVoice b = e->bass;
+    const float acc_now = b.accent ? (float)p->bass_acc / 127.0f : 0.0f;
     const float cut = (float)p->bass_cut / 127.0f, env = (float)p->bass_env / 127.0f,
-                dec = (float)p->bass_dec / 127.0f, acc = (float)p->bass_acc / 127.0f,
-                drv = (float)p->bass_drive / 127.0f;
+                dec = (float)p->bass_dec / 127.0f, drv = (float)p->bass_drive / 127.0f;
     const float level = (float)p->bass_level / 127.0f * 0.62f;
     const float drive = 1.0f + drv * drv * 15.0f, make = 1.6f / (1.0f + 0.04f * drive);
+    const float wet = MIN(1.0f, (float)p->bass_drive / 110.0f);
     const bool square = p->bass_wave != 0, dirty = p->bass_drive != 0;
+    /* Decay 12 ms ... 0,8 s: ein Ton dauert nur rund 70 ms, die Wirkung muss darin liegen. Akzent verkuerzt etwas */
+    const float tau = 0.012f * powf(2.0f, dec * 6.0f) * (1.0f - 0.35f * acc_now);
     /* 1 - 1/(tau * SR) statt exp(): bei diesen Zeiten auf 0,1 % gleich */
-    const float kf = 1.0f - 1.0f / ((b.accent ? 0.07f : 0.06f + dec * dec * 0.9f) * SR);
+    const float kf = 1.0f - 1.0f / (tau * SR);
     const float kv = 1.0f - 1.0f / (1.6f * SR), kc = 1.0f - 1.0f / (0.16f * SR);
     const float ka = 1.0f / (0.0025f * SR), kg = 1.0f / (0.022f * SR);
-    const float acc_now = b.accent ? acc : 0.0f;
-    const float vol = 1.0f + 0.7f * acc_now;
-    float r = (float)p->bass_res / 127.0f + 0.08f * acc_now;
+    const float vol = 1.0f + 1.1f * acc_now;
+    float r = (float)p->bass_res / 127.0f + 0.12f * acc_now;
     if(r > 1.0f) r = 1.0f;
-    const float k = 3.9f * r,
-                in = 1.0f + 0.45f * k; /* Resonanz nimmt Bass weg: teilweise ausgleichen */
+    /* Eingang klein halten: im Begrenzer bleibt sonst kein Platz fuer die Resonanz. Ganz auf pfeift das Filter fast */
+    const float k = 4.2f * r * (1.6f - 0.6f * r), in = 0.3f * (1.0f + 0.25f * k);
     while(n) {
         size_t m = MIN(n, (size_t)16); /* Filter jede Millisekunde nachstellen */
         if(b.on) m = MIN(m, b.gate);
-        const float oct = 4.8f * cut + env * (4.0f * b.fenv * (1.0f + 0.3f * acc_now) - 0.5f) +
-                          1.3f * acc * b.acc_c;
+        const float oct = 4.8f * cut + env * (5.5f * b.fenv * (1.0f + 0.3f * acc_now) - 0.8f) +
+                          1.6f * acc_now * b.acc_c;
         float fc = 120.0f * powf(2.0f, oct);
         if(fc > 0.4f * SR) fc = 0.4f * SR;
         const float g = ms_tanf(PI_F * fc / SR), q = 1.0f / (1.0f + g), G = g * q;
@@ -713,10 +717,10 @@ static MS_HOT void bass_mix(MsEngine* e, float* mix, size_t n) {
             b.vca *= kv;
             b.acc_c *= kc;
             b.amp += (target * b.vca - b.amp) * ka;
-            y *= b.amp;
+            y *= b.amp * 3.8f;
             if(dirty) {
-                y *= drive;
-                y = y / (1.0f + (y < 0.0f ? -y : y)) * make;
+                const float d = y * drive * 0.6f;
+                y += (d / (1.0f + (d < 0.0f ? -d : d)) * make - y) * wet;
             }
             mix[i] += y * level;
         }
@@ -1491,10 +1495,7 @@ static MS_HOT void render_block(MsEngine* e, uint8_t* out, size_t n) {
             synth_mix(e, &e->syn[v], &co->env, mix, m);
             silent = false;
         }
-        if(e->bass.active) {
-            bass_mix(e, mix, m);
-            silent = false;
-        }
+        if(e->bass.active) silent = false;
         /* Stille: keine Stimme, Filter ausgeklungen, kein Delay/Crush -> Ruhepegel ohne Rechnen */
         if(silent && !dly_d && !crush && ms_tiny(e->svf_ic1) && ms_tiny(e->svf_ic2)) {
             e->svf_ic1 = 0.0f;
@@ -1520,11 +1521,15 @@ static MS_HOT void render_block(MsEngine* e, uint8_t* out, size_t n) {
             e->svf_ic1 = ic1;
             e->svf_ic2 = ic2;
         }
+        /* Bass erst hier: er hat sein eigenes Filter, das Master-Filter wuerde dessen Wirkung verschlucken */
+        if(e->bass.active) bass_mix(e, mix, m);
         if(drive_p) { /* Uebersteuerung mit Pegelausgleich */
+            const float wet = MIN(1.0f, (float)drive_p / DRIVE_FULL);
             const float make = 1.6f / (1.0f + 0.04f * drive);
             for(size_t k = 0; k < m; k++) {
                 const float x = mix[k] * drive;
-                mix[k] = (x / (1.0f + (x < 0.0f ? -x : x))) * make;
+                const float y = (x / (1.0f + (x < 0.0f ? -x : x))) * make;
+                mix[k] = wet < 1.0f ? mix[k] + (y - mix[k]) * wet : y;
             }
         }
         if(dly_d) {

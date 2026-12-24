@@ -2867,7 +2867,7 @@ int32_t music_studio_app(void* p) {
         .bass_env = 72,
         .bass_dec = 50,
         .bass_acc = 90,
-        .bass_drive = 40,
+        .bass_drive = 14,
         .bass_level = 100,
         .bass_key = 33}; /* A1 */
     app->bass_note = app->params.bass_key;

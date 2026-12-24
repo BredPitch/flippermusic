@@ -1,3 +1,6 @@
+v3.1:
+BASS page: resonance, envelope, decay and accent now have a clear effect, and the bass no longer passes through the master filter. Drive comes in gently and the presets use much less of it. Screensaver: melting letters next to the smiley, and dreams when the music stops
+
 v3.0:
 BASS page: a bass voice in the style of the TB-303 with accent and slide per step, its own filter and a generator for acid lines. While you edit, the visible pattern keeps repeating instead of switching between A and B. Leave the screensaver on for a minute and watch the smiley
 

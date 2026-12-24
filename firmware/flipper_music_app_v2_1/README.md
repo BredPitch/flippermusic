@@ -1,4 +1,9 @@
-# Music Studio 3.0 für Flipper Zero (mit Chaos-Modus und MIDI)
+# Music Studio 3.1 für Flipper Zero (mit Chaos-Modus und MIDI)
+
+> **Neu in 3.1 (24.12.2026): Bass-Regler greifen, sanfterer Drive, ACID und Träume**
+> - **Bass:** läuft nicht mehr durch das Master-Filter; Resonance, Env mod, Decay und Accent wirken deutlich stärker.
+> - **Drive** (FX und Bass) setzt sanft ein statt schon bei Stufe 1 zu verzerren; die Presets nutzen ihn kaum noch oder gar nicht.
+> - **Bildschirmschoner:** Neben dem schmelzenden Smiley schmelzen links A C und rechts I D. Bei Stopp schmilzt nichts mehr, stattdessen träumen Delfin und Smiley vom Auftritt und vom Tanzen.
 
 > **Neu in 3.0 (24.12.2026): Acid-Bass, ruhiges Bearbeiten, schmelzender Smiley**
 > - **Seite BASS:** einstimmiger Bass nach Art der TB-303 mit eigenem Filter, Akzent und Slide je Schritt und einem Generator für Acid-Linien.
@@ -130,9 +135,9 @@ Vorher startete sie immer mit *Ausgabe: Shield* und blieb ohne Shield stumm (Bef
 
 | Firmware | Datei | API |
 |---|---|---|
-| Offiziell 1.5.1 | `music_studio_v3_0_official_fw1.5.1_api88.fap` | 88.2 |
-| Momentum mntm-012 | `music_studio_v3_0_momentum_mntm-012_api87.fap` | 87.1 |
-| Unleashed unlshd-097 | `music_studio_v3_0_unleashed_unlshd-097_api88.fap` | 88.30 |
+| Offiziell 1.5.1 | `music_studio_v3_1_official_fw1.5.1_api88.fap` | 88.2 |
+| Momentum mntm-012 | `music_studio_v3_1_momentum_mntm-012_api87.fap` | 87.1 |
+| Unleashed unlshd-097 | `music_studio_v3_1_unleashed_unlshd-097_api88.fap` | 88.30 |
 
 Die Datei kommt auf die SD-Karte nach `apps/Media/`, zum Beispiel mit qFlipper oder der Flipper-App fürs Handy.
 Nach einem Firmware-Update muss die App eventuell neu gebaut werden, sonst meldet der Flipper eine API-Abweichung.
@@ -196,7 +201,7 @@ Balken = Tonhöhe, Linie dazwischen = Slide. Untere Reihe: Rahmen = Ton, gefüll
   Dazu Wave (Saw/Square), Cutoff, Resonance, Env mod, Decay, Accent, Drive, Level und Track (stumm). OK auf einem Wert führt zurück zu den Schritten.
 - **Potis auf dieser Seite:** Cutoff, Resonance, Env mod, Decay; mit SHIFT Accent, Drive, Level, BPM. Auf den anderen Seiten bleiben sie, was sie waren.
 - **Slide** gleitet ohne neuen Anschlag in den nächsten Schritt und wirkt nur, wenn dort ein Ton steht. Mehrere **Akzente** hintereinander öffnen das Filter immer weiter.
-- Der Bass läuft auch durch das Master-Filter und die Effekte. Klingt er dumpf, FILTER auf einer anderen Seite aufdrehen.
+- Der Bass läuft durch Drive, Delay und Crush der Seite FX, seit 3.1 aber nicht mehr durch das Master-Filter. FILTER und der LFO auf Filter bewegen ihn also nicht.
 - Die Bass-Spur wird nicht über MIDI gesendet und nicht live aufgenommen.
 
 ### Seite KIT (neu in 2.2)
@@ -224,7 +229,7 @@ Hinweis: Der Dateibrowser zeigt „..“ und lässt nach oben navigieren; BACK i
 | Delay | aus, 1/16, 1/8, 3/16, 1/4 – folgt dem Tempo (Puffer 8192 Werte = 0,52 s, bei langsamen Tempi wird gekürzt) |
 | Feedback | Rückkopplung bis 85 %, mit leichtem Tiefpass im Rückweg |
 | Delay mix | Lautstärke der Echos |
-| Drive | weiche Übersteuerung (x/(1+|x|)) mit Pegelausgleich |
+| Drive | weiche Übersteuerung (x/(1+|x|)) mit Pegelausgleich; wird bis Stufe 48 sanft eingeblendet |
 | Crush | weniger Bits (bis 2 Bit) und Sample-and-Hold (bis ÷8) |
 | Swing | gerade Sechzehntel länger, ungerade kürzer, bis zum Triolen-Shuffle |
 | Glide | Portamento des Synths (5 ms … 0,6 s) |
@@ -407,7 +412,10 @@ Geprüft wurde bisher (Stand 05.11.2026, offizielle Firmware Commit 9981d9d4 vom
 - **24.12.2026, App 3.0 (enthält 2.9):** Alle drei Builds ohne Warnungen, `ufbt lint` ohne Befund. PC-Tests: 20.000 erzeugte Linien gültig, Tonhöhe, Slide,
   Akzent, Filter bei allen Extremwerten stabil, Pattern-Halt (`basstest.c`); Presets gültig (`presettest.c`); ohne Bass und leise Schritte bitgleich mit 2.7.
   Am Flipper (Offiziell 1.5.1, mit Shield, stumm): BASS, SETS (Laden bei laufendem Pattern, Speichern, Überschreibschutz, Undo), Pattern-Halt und Schmelzszene bedient; alle Spuren, Bass, Delay und Drive
-  gleichzeitig ohne Unterlauf in zwei 12-s-Messfenstern, Audio ca. 23 % CPU, mindestens 19 KB Speicher frei. Klang nur gemessen, nicht gehört.
+  gleichzeitig ohne Unterlauf in zwei 12-s-Messfenstern, Audio ca. 38 % CPU (nachgemessen), rund 7 KB Speicher frei im ungünstigsten Moment mit Delay, ohne Delay 19 KB. Klang nur gemessen, nicht gehört.
+- **24.12.2026, App 3.1:** Alle drei Builds ohne Warnungen, `ufbt lint` ohne Befund. `basstest.c` misst jetzt die Wirkung jedes Bass-Reglers, auch bei fast geschlossenem Master-Filter;
+  ohne Bass und mit Drive 0 oder ab 48 bitgleich mit 3.0. Am Flipper (Offiziell 1.5.1, stumm): alle Spuren, Bass und Effekte ohne Unterlauf in zwei 12-s-Fenstern (normale Szene und ACID),
+  Audio 39 % CPU, Anzeige bis 28 %; Traum bei Stopp geprüft. Klang nur gemessen, nicht gehört.
 
 **Noch nicht am Gerät geprüft:** Shield-Betrieb (Potis, Taster, LM386), CHAOS-Quellen und CPU-Last bei starkem Funkrauschen.
 Beim Test auf dem Gerät besonders auf Knacken (Pufferunterlauf, `ms_engine_underruns()`), CPU-Last

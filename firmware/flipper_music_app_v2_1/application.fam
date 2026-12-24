@@ -9,7 +9,7 @@ App(
     sources=["main.c", "audio_engine.c", "shield.c", "chaos.c", "midi.c", "saver.c", "presets.c", "bass.c"],
     fap_icon="music_studio_10px.png",
     fap_category="Media",
-    fap_version=(3, 0),
+    fap_version=(3, 1),
     fap_description="Drum machine and synthesizer with its own sound engine, for the Music Studio Shield (PA7) or the built-in speaker",
     fap_author="BredPitch",
     fap_weburl="https://github.com/BredPitch/flippermusic",
