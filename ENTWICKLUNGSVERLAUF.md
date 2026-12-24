@@ -193,6 +193,22 @@ Bericht: `hardware/fertigung/LEITERPLATTEN_ANBIETER.md`
 - App-Katalog: Manifest und PR-Text auf 2.7, `tools/bundle.py` bestanden. Es gibt noch keinen Pull Request.
 - **Offen:** Lochraster-Aufbau nicht ausprobiert; Screenshots `ss0`–`ss6` mit qFlipper neu aufnehmen (Katalogregel); Hardware-Lizenz festlegen.
 
+### 2.16 Falsches SHIFT: Verbindung zwischen SHIFT und RELEASE an R3 (24.12.2026)
+
+- **Messung am Gerät** (`firmware/pruefungen/leitungstest/`, zieht einzelne Leitungen kurz auf Masse und liest die anderen): Zwischen PC3 (SHIFT)
+  und PC0 (RELEASE) liegt eine wacklige Verbindung von ca. 3 bis 6 kΩ. Steht RELEASE nahe 0 V, fällt SHIFT von 3,3 V auf ca. 0,8 bis 1,3 V
+  und gilt als gedrückt. Bei RELEASE über ca. 1 V trat in dieser Messung kein falsches SHIFT auf.
+- **Ausgeschlossen:** Versorgung (die anderen Potis blieben ruhig, Fehler auch ohne 5 V) und Flipper (Shield abgezogen: keine Verbindung,
+  166 Messungen). Eine Software-Ursache scheidet aus, weil das Testprogramm die Pins direkt misst.
+- **Wahrscheinliche Stelle: R3.** Die RELEASE-Bahn (Oberseite) läuft 2,0 bis 2,6 mm neben dem SHIFT-Pad unter der linken Endkappe von R3 durch.
+  Dazwischen liegen nur Lötstopp- und Widerstandslack. Beim Drücken und Hebeln an R3 verschwand der Fehler für ca. 60 s und kam nach dem
+  Wiederaufstecken kurz zurück. Endgültig bestätigt ist die Stelle erst, wenn der Fehler nach dem Anheben von R3 wegbleibt.
+- **Korrektur:** Die Aussage vom 21.12., das Layout sei als Ursache ausgeschlossen, war falsch. DRC und Gerber-Prüfung kennen nur Kupferabstände,
+  keine Bauteilkörper. Auch unter Draht oder Endkappe von R2, R4, R5, R7, R8 und R9 kreuzen fremde Bahnen.
+- **Abhilfe:** Widerstände mit ca. 2 mm Abstand einlöten (Anleitung Schritt 1 geändert, dort stand „flat onto the board“).
+  Für eine nächste Revision die Bahnen unter den Widerständen auf die Unterseite legen und die Prüfung in `build.py` ergänzen.
+- Das Springen des RELEASE-Potis (2.13, 2.14) passt zur selben Ursache: Über die wacklige Verbindung zieht R3 die Poti-Spannung hoch.
+
 ---
 
 ## 3. Aktueller Stand (was gilt)
