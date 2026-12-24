@@ -250,6 +250,13 @@ Bericht: `hardware/fertigung/LEITERPLATTEN_ANBIETER.md`
 - **Geprüft:** PC-Tests; am Flipper stumm ohne Unterlauf, Audio 39 % CPU (3.0 unter gleichen Bedingungen 38 %), ACID-Szene und Traum per Bildschirmfoto.
 - **Offen:** Urteil des Nutzers nach Gehör an der Anlage.
 
+### 2.21 Diskonebel, KEEP GROOVIN, Potiwerte im Schoner (24.12.2026, App 3.2)
+- **Wünsche des Nutzers:** Buchstaben auch von oben schmelzen, weicher Übergang durch Diskonebel, am Ende KEEP GROOVIN aus der Masse; Potiwerte im Schoner zeigen, der nur durch Tasten endet.
+- Vorher beendeten Shield-Taster den Schoner nicht. SHIFT zählt erst nach 0,15 s, damit die wacklige SHIFT-Leitung des Prototyps (2.16) ihn nicht beim Drehen beendet.
+- Nebel: Punkteraster aus drei wandernden Wellen. Teuer ist das Zeichnen der Einzelpunkte (kurz 45–50 % CPU); Audio hat Vorrang und blieb ohne Unterlauf.
+- **Speicher wird knapp:** rund 4 KB frei im ungünstigsten Moment mit Delay (3.1: 7 KB). Vor weiteren großen Funktionen Platz schaffen.
+- **Offen:** echte Potis und Taster im Schoner.
+
 ---
 
 ## 3. Aktueller Stand (was gilt)
@@ -259,7 +266,7 @@ Bericht: `hardware/fertigung/LEITERPLATTEN_ANBIETER.md`
 | Platine | **Rev 2.5**, 70 × 56 mm | `hardware/music_shield_v2_5/` |
 | Zubehör | **Theremin-Add-on Rev 1.0**, 70 × 38 mm | `hardware/theremin_addon/` |
 | Fertigungsdaten | `music_shield_rev2_5_gerber.zip`, `theremin_addon_rev1_0_gerber.zip` | `hardware/fertigung/` |
-| App | **Music Studio 3.1** (DRUMS, SYNTH, BASS, KIT, FX, LFO, SOUND, CHAOS, SETS, MIDI über J3, Pad-Modus, Sitzung speichern) | `firmware/flipper_music_app_v2_1/` |
+| App | **Music Studio 3.2** (DRUMS, SYNTH, BASS, KIT, FX, LFO, SOUND, CHAOS, SETS, MIDI über J3, Pad-Modus, Sitzung speichern) | `firmware/flipper_music_app_v2_1/` |
 | MIDI-Kabel | Bauteile im Kabel, steckt auf J3 | `hardware/midi_kabel/` |
 | Emulator | Klanglabor (App 2.1 als WebAssembly) | `hardware/web/klanglabor.html` |
 | Archiv | Rev 1.x, 2.2, 2.3, 2.4, CHAOS-/THEREMIN-Vorschläge, App 1 und 2.0 | übrige Ordner |

@@ -279,7 +279,11 @@ static void draw_panel(Canvas* c, const MsSaver* s) {
 #define MELT_GROW  4000u /* waechst in die Mitte */
 #define MELT_FULL  20000u /* bis hier wird alles weicher und laenger */
 #define MELT_SINK  31000u /* ab hier sackt der Kopf in die Pfuetze */
-#define MELT_END   37000u
+#define MELT_DOWN  35800u /* alles liegt am Boden */
+#define MELT_MORPH 36300u /* aus der Pfuetze steigt KEEP GROOVIN */
+#define MELT_FOG2  44500u /* Nebel verdeckt die Schrift, dahinter kommt die Buehne zurueck */
+#define MELT_BACK  47000u
+#define MELT_END   50000u
 #define MELT_R     22
 
 static int isqrt(int v) {
@@ -310,69 +314,216 @@ static int32_t melt_time(uint32_t t) {
     return m < MELT_END ? (int32_t)m : -1;
 }
 
-/* Schmelzende Buchstaben: A C links, I D rechts. 8 x 12 Zellen zu 2 x 2 Pixeln, Bit 7 = links */
-static void melt_letters(Canvas* c, uint32_t m, uint32_t beat_age, bool playing) {
-    static const uint8_t glyph[4][12] = {
-        {0x3C, 0x7E, 0xE7, 0xC3, 0xC3, 0xC3, 0xFF, 0xFF, 0xC3, 0xC3, 0xC3, 0xC3}, /* A */
-        {0x3E, 0x7F, 0xE3, 0xC0, 0xC0, 0xC0, 0xC0, 0xC0, 0xC0, 0xE3, 0x7F, 0x3E}, /* C */
-        {0xFF, 0xFF, 0x3C, 0x3C, 0x3C, 0x3C, 0x3C, 0x3C, 0x3C, 0x3C, 0xFF, 0xFF}, /* I */
-        {0xFC, 0xFE, 0xC7, 0xC3, 0xC3, 0xC3, 0xC3, 0xC3, 0xC3, 0xC7, 0xFE, 0xFC}}; /* D */
-    static const uint8_t left[4] = {2, 21, 91, 110};
-    /* je Buchstabe drei Tropfen: Spalte (Zelle), groesste Laenge */
-    static const uint8_t drip[4][3][2] = {
-        {{0, 20}, {1, 8}, {6, 14}},
-        {{2, 9}, {4, 21}, {6, 6}},
-        {{1, 15}, {3, 7}, {6, 22}},
-        {{0, 10}, {3, 19}, {5, 7}}};
+/* Diskonebel: steigt vom Boden auf und verdeckt nach und nach alles, was schon gezeichnet ist.
+ * level 0 = weg, 256 = dicht. Drei wandernde Wellen ergeben die Schwaden, ein 4 x 4-Raster die Graustufen.
+ * Gerechnet wird je 4 x 2 Pixel, sonst kostet der Nebel zu viel Zeit */
+static void fog(Canvas* c, uint32_t t, int level) {
+    static const uint8_t bayer[4][4] = {
+        {0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
+    if(level <= 0) return;
+    int8_t a[32], b[64], d[64];
+    for(int i = 0; i < 32; i++)
+        a[i] = (int8_t)wave(t + (uint32_t)i * 300u, 5200u, 40);
+    for(int i = 0; i < 64; i++) {
+        b[i] = (int8_t)wave(t * 2u + (uint32_t)i * 340u, 6100u, 44);
+        d[i] = (int8_t)wave(t + (uint32_t)(64 - i) * 480u, 4700u, 40);
+    }
+    for(int y = 0; y < 64; y += 2) {
+        const int front = MIN(level * 4 - (63 - y) * 8, 400);
+        if(front < -62) continue;
+        const bool full = front >= 320; /* dicht: Zeilen in einem Stueck loeschen */
+        canvas_set_color(c, ColorBlack);
+        if(full) canvas_draw_box(c, 0, y, 128, 2);
+        uint8_t light[32],
+            dark[32]; /* Stufe 0..16 je Zelle: so viele von 16 Punkten sind hell bzw. verdeckt */
+        for(int x = 0; x < 32; x++) {
+            const int n = a[x] + b[x + y / 4] + d[x + (63 - y) / 4]; /* -124..124 */
+            const int cover = CLAMP(front + n / 2, 256, 0);
+            const int v = cover * MAX(n + 66, 0) / 340;
+            dark[x] = (uint8_t)((cover + 8) / 16);
+            light[x] = (uint8_t)((v + 8) / 16);
+        }
+        for(int pass = full ? 1 : 0; pass < 2; pass++) {
+            const uint8_t* lv = pass ? light : dark;
+            canvas_set_color(c, pass ? ColorWhite : ColorBlack);
+            for(int x = 0; x < 32; x++) {
+                if(!lv[x]) continue;
+                if(lv[x] >= 16) {
+                    canvas_draw_box(c, x * 4, y, 4, 2);
+                    continue;
+                }
+                for(int j = 0; j < 2; j++)
+                    for(int i = 0; i < 4; i++)
+                        if(bayer[(y + j) & 3][i] < lv[x]) canvas_draw_dot(c, x * 4 + i, y + j);
+            }
+        }
+    }
     canvas_set_color(c, ColorWhite);
+}
+
+/* Buchstaben: 8 x 12 Zellen zu 2 x 2 Pixeln, Bit 7 = links */
+enum {
+    GlA,
+    GlC,
+    GlI,
+    GlD,
+    GlK,
+    GlE,
+    GlP,
+    GlG,
+    GlR,
+    GlO,
+    GlV,
+    GlN
+};
+static const uint8_t glyph[12][12] = {
+    {0x3C, 0x7E, 0xE7, 0xC3, 0xC3, 0xC3, 0xFF, 0xFF, 0xC3, 0xC3, 0xC3, 0xC3}, /* A */
+    {0x3E, 0x7F, 0xE3, 0xC0, 0xC0, 0xC0, 0xC0, 0xC0, 0xC0, 0xE3, 0x7F, 0x3E}, /* C */
+    {0xFF, 0xFF, 0x3C, 0x3C, 0x3C, 0x3C, 0x3C, 0x3C, 0x3C, 0x3C, 0xFF, 0xFF}, /* I */
+    {0xFC, 0xFE, 0xC7, 0xC3, 0xC3, 0xC3, 0xC3, 0xC3, 0xC3, 0xC7, 0xFE, 0xFC}, /* D */
+    {0xC3, 0xC7, 0xCE, 0xDC, 0xF8, 0xF0, 0xF0, 0xF8, 0xDC, 0xCE, 0xC7, 0xC3}, /* K */
+    {0xFF, 0xFF, 0xC0, 0xC0, 0xC0, 0xFC, 0xFC, 0xC0, 0xC0, 0xC0, 0xFF, 0xFF}, /* E */
+    {0xFE, 0xFF, 0xC3, 0xC3, 0xC3, 0xFF, 0xFE, 0xC0, 0xC0, 0xC0, 0xC0, 0xC0}, /* P */
+    {0x3E, 0x7F, 0xE3, 0xC0, 0xC0, 0xC0, 0xCF, 0xCF, 0xC3, 0xE3, 0x7F, 0x3E}, /* G */
+    {0xFE, 0xFF, 0xC3, 0xC3, 0xC3, 0xFF, 0xFE, 0xDC, 0xCE, 0xC7, 0xC3, 0xC3}, /* R */
+    {0x3C, 0x7E, 0xE7, 0xC3, 0xC3, 0xC3, 0xC3, 0xC3, 0xC3, 0xE7, 0x7E, 0x3C}, /* O */
+    {0xC3, 0xC3, 0xC3, 0xC3, 0xC3, 0xC3, 0xE7, 0x66, 0x66, 0x7E, 0x3C, 0x18}, /* V */
+    {0xC3, 0xE3, 0xE3, 0xF3, 0xF3, 0xDB, 0xDB, 0xCF, 0xCF, 0xC7, 0xC7, 0xC3}}; /* N */
+
+/* Schmelzende Buchstaben: A C links, I D rechts. Sie laufen von oben her herunter: die Oberkante sackt je Spalte
+ * verschieden weit ein, Wuelste wandern an den Balken abwaerts, von jeder Unterkante haengen Tropfen */
+static void melt_letters(Canvas* c, uint32_t m, uint32_t beat_age) {
+    static const uint8_t left[4] = {2, 21, 91, 110};
+    /* wie weit die Oberkante einsackt, Stuetzstellen alle 4 Pixel */
+    static const uint8_t sag[4][5] = {
+        {8, 3, 1, 4, 9}, {7, 2, 3, 6, 9}, {3, 6, 5, 2, 5}, {2, 4, 7, 5, 9}};
+    /* Tropfen: Spalte, Zeile, an deren Unterkante er haengt, groesste Laenge */
+    static const uint8_t drip[4][5][3] = {
+        {{0, 11, 20}, {1, 11, 8}, {6, 11, 14}, {3, 2, 5}, {4, 7, 13}},
+        {{2, 11, 9}, {4, 11, 21}, {6, 11, 6}, {6, 2, 5}, {3, 1, 4}},
+        {{1, 11, 15}, {3, 11, 7}, {6, 11, 22}, {0, 1, 7}, {7, 1, 4}},
+        {{0, 11, 10}, {3, 11, 19}, {5, 11, 7}, {3, 1, 6}, {5, 1, 3}}};
+    /* Balken, an denen Wuelste herunterlaufen: linke Spalte, Breite */
+    static const uint8_t bar[4][2][2] = {
+        {{0, 2}, {6, 2}}, {{0, 2}, {0, 2}}, {{2, 4}, {2, 4}}, {{0, 2}, {6, 2}}};
     for(int k = 0; k < 4; k++) {
-        const uint32_t t0 = MELT_GROW + (uint32_t)k * 450u; /* fallen nacheinander herein */
+        const uint32_t t0 = 5000u + (uint32_t)k * 450u; /* fallen nacheinander aus dem Nebel */
         if(m < t0) continue;
-        const int soft = ramp(m, t0 + 2500u, MELT_FULL + 2000u, 0, 256);
-        const int sink = ramp(m, MELT_SINK - 1500u + (uint32_t)k * 300u, MELT_END - 2200u, 0, 256);
-        int top = ramp(m, t0, t0 + 380u, -26, 14) + sink * 46 / 256;
-        if(playing && !sink && beat_age < 150 && ((m / 480u) & 1u) == (uint32_t)(k & 1)) top--;
-        int low[8]; /* unterste Zeile je Zellenspalte: dort haengen die Tropfen */
-        for(int x = 0; x < 8; x++)
-            low[x] = -1;
+        const int soft = ramp(m, t0 + 1500u, MELT_FULL + 2000u, 0, 256);
+        const int sink = ramp(m, MELT_SINK - 1500u + (uint32_t)k * 300u, MELT_DOWN - 600u, 0, 256);
+        int top = ramp(m, t0, t0 + 380u, -26, 12) + sink * 49 / 256;
+        if(!sink && beat_age < 150 && ((m / 480u) & 1u) == (uint32_t)(k & 1)) top--;
+        int8_t edge[16][13]; /* Oberkante jeder Zelle je Pixelspalte, [12] = Unterkante */
+        for(int x = 0; x < 16; x++) {
+            const int sg = (sag[k][x / 4] * (4 - x % 4) + sag[k][x / 4 + 1] * (x % 4)) * soft / 4;
+            for(int y = 0; y <= 12; y++) {
+                const int v = y * 2 * 256 + sg * (12 - y) / 12 + soft * y * 4 / 11;
+                edge[x][y] = (int8_t)(top + v / 256 * (256 - sink) / 256);
+            }
+        }
+        canvas_set_color(c, ColorWhite);
+        int sway[12];
         for(int y = 0; y < 12; y++) {
-            /* unten weicher als oben: die Zeilen schwimmen seitlich und sacken nach */
-            const int sway =
-                wave(m + (uint32_t)(y * 170 + k * 500), 2300u, 2) * soft * y / (256 * 11);
-            const int py = top + y * 2 * (256 - sink) / 256 + soft * y * 4 / (256 * 11);
-            const int next =
-                top + (y + 1) * 2 * (256 - sink) / 256 + soft * (y + 1) * 4 / (256 * 11);
-            const int h =
-                MAX(1, next - py); /* bis zur naechsten Zeile, sonst reissen die Buchstaben */
-            for(int x = 0; x < 8; x++) {
-                if(!(glyph[k][y] & (0x80u >> x))) continue;
-                int n = 1;
-                while(x + n < 8 && (glyph[k][y] & (0x80u >> (x + n))))
-                    n++;
-                if(py < 64)
-                    canvas_draw_box(c, left[k] + x * 2 + sway, py, (size_t)(n * 2), (size_t)h);
-                for(int j = 0; j < n; j++)
-                    low[x + j] = py + h;
-                x += n;
+            sway[y] = left[k] +
+                      wave(m + (uint32_t)(y * 170 + k * 500), 2300u, 2) * soft * y / (256 * 11);
+            for(int x = 0; x < 16; x++)
+                if((glyph[k][y] & (0x80u >> (x / 2))) && edge[x][y] < 64)
+                    canvas_draw_box(
+                        c, sway[y] + x, edge[x][y], 1, (size_t)MAX(1, edge[x][y + 1] - edge[x][y]));
+        }
+        for(int d = 0; d < 5; d++) {
+            const int x = drip[k][d][0], y0 = drip[k][d][1];
+            int len = drip[k][d][2] * soft / 256;
+            if(len > 2) len += tri(m + (uint32_t)(d * 700 + k * 300), 2600u, 1);
+            len = len * (256 - sink) / 256;
+            if(len < 1) continue;
+            const int px = sway[y0] + x * 2, y = edge[x * 2][y0 + 1];
+            const int w = y0 == 11 ? 3 : 2;
+            canvas_draw_box(c, px, y - 1, (size_t)w, (size_t)(len + 1));
+            if(w == 3) canvas_draw_dot(c, px + 1, y + len);
+            if(d == 0 && soft == 256 && !sink) { /* loser Tropfen */
+                const int ph = (int)((m + (uint32_t)(k * 700)) % 3300u) / 20;
+                const int fy = y + len + ph * ph / 250;
+                if(fy < 62) canvas_draw_box(c, px, fy, 2, 3);
             }
         }
-        for(int d = 0; d < 3; d++) {
-            const int x = drip[k][d][0], len = drip[k][d][1] * soft * (256 - sink) / 65536;
-            if(len < 1 || low[x] < 0) continue;
-            const int px =
-                left[k] + x * 2 + wave(m + (uint32_t)(11 * 170 + k * 500), 2300u, 2) * soft / 256;
-            canvas_draw_box(c, px, low[x] - 1, 3, (size_t)(len + 1));
-            canvas_draw_box(c, px + 1, low[x] + len, 1, 1);
-            if(soft == 256 && !sink) { /* loser Tropfen */
-                const int ph = (int)((m + (uint32_t)(d * 1100 + k * 700)) % 3300u) / 20;
-                const int y = low[x] + len + ph * ph / 250;
-                if(d == 0 && y < 62) canvas_draw_box(c, px, y, 2, 3);
+        if(soft > 40 &&
+           !sink) /* Wuelste: loesen sich an der Oberkante und laufen den Balken hinab */
+            for(int d = 0; d < 2; d++) {
+                const uint32_t per = 3400u + (uint32_t)d * 900u;
+                const int ph = (int)((m + (uint32_t)(k * 1300 + d * 1700)) % per);
+                const int x = bar[k][d][0], w = bar[k][d][1] * 2;
+                const int y0 = edge[x * 2][0] + 2, y1 = edge[x * 2][12];
+                const int y = y0 + (int)((int64_t)(y1 - y0) * ph / (int)per * ph / (int)per);
+                const int px = sway[MIN(11, MAX(0, (y - top) / 3))] + x * 2;
+                canvas_set_color(c, ColorWhite);
+                /* Wulst: ragt links und rechts einen Pixel heraus, darunter eine Kerbe */
+                canvas_draw_box(c, px - 1, y - 2, (size_t)(w + 2), 4);
+                canvas_set_color(c, ColorBlack);
+                canvas_draw_dot(c, px, y + 3);
+                canvas_draw_dot(c, px + w - 1, y + 3);
+                canvas_set_color(c, ColorWhite);
             }
-        }
         if(soft > 150) { /* kleine Pfuetze je Buchstabe */
-            const int w =
-                (soft - 150) * 16 / 106 - ramp(m, MELT_END - 1800u, MELT_END - 1000u, 0, 16);
-            if(w > 0) canvas_draw_box(c, left[k] + 8 - w / 2, 62, (size_t)w, 2);
+            const int w = (soft - 150) * 16 / 106 + sink * 6 / 256;
+            canvas_draw_box(c, left[k] + 8 - w / 2, 62, (size_t)w, 2);
+        }
+    }
+}
+
+/* Pfuetze ueber die ganze Breite: half = halbe Breite */
+static void puddle(Canvas* c, uint32_t m, int half) {
+    if(half <= 0) return;
+    for(int dx = -half; dx <= half; dx++) {
+        const int edge = half - (dx < 0 ? -dx : dx);
+        const int y = 62 - (edge > 8) - (edge > 20 && ((dx + (int)(m / 160u)) & 15) < 7);
+        canvas_draw_box(c, 64 + dx, y, 1, (size_t)(64 - y));
+    }
+}
+
+/* Aus der Masse am Boden ziehen sich die Buchstaben KEEP GROOVIN hoch, stehen und huepfen im Takt */
+static void keep_groovin(Canvas* c, uint32_t m, uint32_t beat_age) {
+    static const uint8_t text[11] = {GlK, GlE, GlE, GlP, GlG, GlR, GlO, GlO, GlV, GlI, GlN};
+    canvas_set_color(c, ColorWhite);
+    puddle(c, m, ramp(m, MELT_MORPH + 1500u, MELT_MORPH + 4600u, 63, 0));
+    for(int k = 0; k < 11; k++) {
+        const bool low = k >= 4;
+        const int left = low ? 1 + (k - 4) * 18 : 29 + k * 18;
+        int top = low ? 36 : 6;
+        const uint32_t t0 = MELT_MORPH + (low ? 1500u + (uint32_t)((k - 4) * 3 % 7) * 130u :
+                                                (uint32_t)(k * 3 % 4) * 200u);
+        if(m < t0) continue;
+        if(m > MELT_MORPH + 4300u && beat_age < 170 && ((m / 480u + (uint32_t)k) & 1u)) top -= 2;
+        for(int x = 0; x < 8; x++) {
+            /* Jede Spalte steigt als geschlossene Masse, benachbarte fast gleich schnell. Oben angekommen laufen
+             * die Loecher und der Raum unter dem Buchstaben leer, der Rest haengt noch kurz als Faden */
+            const uint32_t tc =
+                t0 + (uint32_t)(200 + wave((uint32_t)(x * 150 + k * 700), 1500u, 200));
+            const int lin = ramp(m, tc, tc + 1300u, 0, 256);
+            if(!lin) continue;
+            const int up = 256 - (256 - lin) * (256 - lin) / 256; /* schnell hoch, sanft an */
+            const int open =
+                ramp(m, tc + 800u, tc + 2000u + (uint32_t)((x * 5 + k) % 4) * 150u, 0, 256);
+            const int px = left + x * 2 +
+                           wave(m + (uint32_t)(x * 60 + k * 400), 1100u, 2) * (256 - lin) / 256;
+            int gap = -1; /* Oberkante des Lochs */
+            for(int j = 0; j <= 12; j++) {
+                const int y = 63 + (top + j * 2 - 63) * up / 256;
+                const bool on = j < 12 && (glyph[text[k]][j] & (0x80u >> x));
+                if(on || j == 12) {
+                    const int end = j == 12 ? 63 : y;
+                    if(gap >= 0 && end > gap) {
+                        const int len = (end - gap) * (256 - open) / 256;
+                        if(len > 0)
+                            canvas_draw_box(
+                                c, px, gap, (j == 12 && open > 90) ? 1 : 2, (size_t)len);
+                    }
+                    if(j == 12) break;
+                    const int next = 63 + (top + (j + 1) * 2 - 63) * up / 256;
+                    canvas_draw_box(c, px, y, 2, (size_t)MAX(1, next - y));
+                    gap = next;
+                }
+            }
         }
     }
 }
@@ -387,7 +538,7 @@ static void melt(Canvas* c, uint32_t m, uint32_t beat_age, bool playing) {
         {13, 2, 6, 24},
         {20, 3, 22, 3}};
     const int soft = ramp(m, 3000u, MELT_FULL, 0, 256); /* 0 = heil, 256 = geschmolzen */
-    const int sink = ramp(m, MELT_SINK, MELT_END - 1200u, 0, 256);
+    const int sink = ramp(m, MELT_SINK, MELT_DOWN, 0, 256);
     const int hop = (playing && m < MELT_SINK && beat_age < 150) ? 1 : 0;
     const int cx = ramp(m, 0, MELT_GROW, SM_BOX_R, 64);
     const int cy = ramp(m, 0, MELT_GROW, 10, 24) + hop + sink * 38 / 256;
@@ -435,15 +586,8 @@ static void melt(Canvas* c, uint32_t m, uint32_t beat_age, bool playing) {
             }
         }
     }
-    if(soft > 128) { /* Pfuetze: waechst, schlaegt Wellen und laeuft am Ende ab */
-        const int half =
-            (soft - 128) * 44 / 128 + sink * 16 / 256 - ramp(m, MELT_END - 1500u, MELT_END, 0, 62);
-        for(int dx = -half; dx <= half; dx++) {
-            const int edge = half - (dx < 0 ? -dx : dx);
-            const int y = 62 - (edge > 8) - (edge > 20 && ((dx + (int)(m / 160u)) & 15) < 7);
-            canvas_draw_box(c, 64 + dx, y, 1, (size_t)(64 - y));
-        }
-    }
+    if(soft > 128) /* Pfuetze: waechst und schlaegt Wellen */
+        puddle(c, m, MIN(63, (soft - 128) * 44 / 128 + sink * 20 / 256));
     if(ry < 9) return; /* Kopf ist zerflossen */
 
     /* Gesicht, waechst mit dem Kopf mit */
@@ -600,10 +744,27 @@ void ms_saver_draw(Canvas* c, MsSaver* s) {
     for(size_t i = 0; i < COUNT_OF(stars); i++)
         if(((t / 700u) + i) % 5u) canvas_draw_dot(c, stars[i][0], stars[i][1]);
     const int32_t mt = s->playing ? melt_time(t) : -1; /* wer schlaeft, schmilzt nicht */
-    if(mt >= (int32_t)MELT_GROW && mt < (int32_t)(MELT_END - 1000u)) {
-        /* Buehne frei fuer Smiley und Buchstaben: Delfin, Pult und Boxen pausieren */
-        melt_letters(c, (uint32_t)mt, beat_age, true);
-        melt(c, (uint32_t)mt, beat_age, true);
+    if(mt >= (int32_t)MELT_GROW && mt < (int32_t)MELT_BACK) {
+        /* Buehne frei: Delfin, Pult und Boxen sind im Nebel verschwunden */
+        const uint32_t m = (uint32_t)mt;
+        if(m < MELT_MORPH) {
+            fog(c, t, ramp(m, MELT_GROW, 7400u, 256, 0));
+            melt_letters(c, m, beat_age);
+            melt(c, m, beat_age, true);
+        } else {
+            keep_groovin(c, m, beat_age);
+            fog(c, t, ramp(m, MELT_FOG2, MELT_BACK, 0, 256));
+        }
+        canvas_set_color(c, ColorBlack);
+        return;
+    }
+    const bool growing = mt >= 0 && mt < (int32_t)MELT_GROW;
+    const int haze = mt < 0  ? 0 :
+                     growing ? ramp((uint32_t)mt, 0, MELT_GROW - 200u, 0, 256) :
+                               ramp((uint32_t)mt, MELT_BACK, MELT_END, 256, 0);
+    if(haze >= 224) { /* alles verdeckt: die Buehne gar nicht erst zeichnen */
+        fog(c, t, haze);
+        if(growing) melt(c, (uint32_t)mt, beat_age, true);
         canvas_set_color(c, ColorBlack);
         return;
     }
@@ -615,7 +776,7 @@ void ms_saver_draw(Canvas* c, MsSaver* s) {
     draw_speaker(c, SPK_L, kick_age);
     draw_speaker(c, SPK_R, kick_age);
 
-    const int sm_x = mt < 0 ? smiley(c, s) : SM_BOX_R;
+    const int sm_x = growing ? SM_BOX_R : smiley(c, s);
 
     /* Delfin: taucht zu Beginn hinter dem Pult auf, wippt und wiegt sich im Takt, schlaeft bei Stopp */
     int dx = s->playing ? 38 : 50,
@@ -700,8 +861,11 @@ void ms_saver_draw(Canvas* c, MsSaver* s) {
             if(ph > 2) canvas_draw_str(c, dx + 43 + (int)ph, 12 - (int)ph, "Z");
         }
     }
-    if(mt >= 0)
-        melt(
-            c, (uint32_t)mt, beat_age, s->playing); /* waechst vor der Szene heran bzw. laeuft ab */
+    if(growing) { /* Nebel steigt vor der Buehne auf, der Smiley waechst davor */
+        fog(c, t, haze);
+        melt(c, (uint32_t)mt, beat_age, true);
+    } else if(mt >= 0) {
+        fog(c, t, haze);
+    }
     canvas_set_color(c, ColorBlack);
 }

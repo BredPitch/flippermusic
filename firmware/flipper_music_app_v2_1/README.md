@@ -1,4 +1,9 @@
-# Music Studio 3.1 für Flipper Zero (mit Chaos-Modus und MIDI)
+# Music Studio 3.2 für Flipper Zero (mit Chaos-Modus und MIDI)
+
+> **Neu in 3.2 (24.12.2026): Diskonebel, KEEP GROOVIN, Potiwerte im Bildschirmschoner**
+> - **Schmelzszene:** Bühne und Delfin verschwinden im Diskonebel, die Buchstaben A C I D laufen auch von oben herunter, und aus der Pfütze steigt KEEP GROOVIN. Danach gibt der Nebel die Bühne wieder frei.
+> - **Potis im Bildschirmschoner:** Beim Drehen erscheinen Name, Balken und Wert unten, die Szene läuft weiter.
+> - **Shield-Taster beenden den Bildschirmschoner** und wirken dabei sofort (PLAY startet oder stoppt also wie gewohnt). Bei Tasten am Flipper weckt der erste Druck nur auf.
 
 > **Neu in 3.1 (24.12.2026): Bass-Regler greifen, sanfterer Drive, ACID und Träume**
 > - **Bass:** läuft nicht mehr durch das Master-Filter; Resonance, Env mod, Decay und Accent wirken deutlich stärker.
@@ -135,9 +140,9 @@ Vorher startete sie immer mit *Ausgabe: Shield* und blieb ohne Shield stumm (Bef
 
 | Firmware | Datei | API |
 |---|---|---|
-| Offiziell 1.5.1 | `music_studio_v3_1_official_fw1.5.1_api88.fap` | 88.2 |
-| Momentum mntm-012 | `music_studio_v3_1_momentum_mntm-012_api87.fap` | 87.1 |
-| Unleashed unlshd-097 | `music_studio_v3_1_unleashed_unlshd-097_api88.fap` | 88.30 |
+| Offiziell 1.5.1 | `music_studio_v3_2_official_fw1.5.1_api88.fap` | 88.2 |
+| Momentum mntm-012 | `music_studio_v3_2_momentum_mntm-012_api87.fap` | 87.1 |
+| Unleashed unlshd-097 | `music_studio_v3_2_unleashed_unlshd-097_api88.fap` | 88.30 |
 
 Die Datei kommt auf die SD-Karte nach `apps/Media/`, zum Beispiel mit qFlipper oder der Flipper-App fürs Handy.
 Nach einem Firmware-Update muss die App eventuell neu gebaut werden, sonst meldet der Flipper eine API-Abweichung.
@@ -416,6 +421,9 @@ Geprüft wurde bisher (Stand 05.11.2026, offizielle Firmware Commit 9981d9d4 vom
 - **24.12.2026, App 3.1:** Alle drei Builds ohne Warnungen, `ufbt lint` ohne Befund. `basstest.c` misst jetzt die Wirkung jedes Bass-Reglers, auch bei fast geschlossenem Master-Filter;
   ohne Bass und mit Drive 0 oder ab 48 bitgleich mit 3.0. Am Flipper (Offiziell 1.5.1, stumm): alle Spuren, Bass und Effekte ohne Unterlauf in zwei 12-s-Fenstern (normale Szene und ACID),
   Audio 39 % CPU, Anzeige bis 28 %; Traum bei Stopp geprüft. Klang nur gemessen, nicht gehört.
+- **24.12.2026, App 3.2:** Alle drei Builds ohne Warnungen, `ufbt lint` ohne Befund. Am Flipper (Offiziell 1.5.1, stumm) mit einer Testfassung, die Poti und SHIFT simuliert und die Szene
+  vorzieht: ganze Schmelzszene, Potiwert über Bühne und Buchstaben, SHIFT beendet den Schoner. Kein Unterlauf; Anzeige im Nebel kurz 45–50 % CPU, sonst 17–30 %, Audio 39 %.
+  Speicher frei im ungünstigsten Moment mit Delay rund 4 KB. **Nicht geprüft:** echtes Drehen und echte Taster im Schoner, Momentum und Unleashed am Gerät.
 
 **Noch nicht am Gerät geprüft:** Shield-Betrieb (Potis, Taster, LM386), CHAOS-Quellen und CPU-Last bei starkem Funkrauschen.
 Beim Test auf dem Gerät besonders auf Knacken (Pufferunterlauf, `ms_engine_underruns()`), CPU-Last

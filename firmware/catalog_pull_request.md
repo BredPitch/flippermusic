@@ -1,13 +1,13 @@
 <!-- Text fuer den Pull Request an flipperdevices/flipper-application-catalog.
      Datei im Katalog-Repo: applications/Media/music_studio/manifest.yml (Inhalt: flipper_music_app_v2_1/docs/catalog_manifest.yml)
-     Branch-Vorschlag: BredPitch/music_studio_3.1
+     Branch-Vorschlag: BredPitch/music_studio_3.2
      Alles ab "# Application Submission" in das PR-Formular kopieren. Haekchen und KI-Angabe bitte selbst pruefen.
      VOR DEM EINREICHEN: die Bilder ss0 bis ss6 mit qFlipper neu aufnehmen (Katalogregel: unveraenderte qFlipper-Screenshots),
      danach commit_sha im Manifest auf den neuen Commit setzen. -->
 
 # Application Submission
 
-- Music Studio 3.1 (first submission): a drum machine and synthesizer with its own sound engine (8-bit PWM at 15.625 kHz on PA7, or the built-in speaker)
+- Music Studio 3.2 (first submission): a drum machine and synthesizer with its own sound engine (8-bit PWM at 15.625 kHz on PA7, or the built-in speaker)
 - 16-step sequencer (kick, snare, hi-hat, clap, synth track with a note per step), patterns A and B (alternating every bar)
 - Live synth page, drum kit page with tuning, decay and user WAV samples (read from apps_data/music_studio/samples)
 - FX: tempo-synced delay with feedback, drive, bitcrusher, swing, glide, filter envelope
@@ -37,7 +37,7 @@
 
 - Fully AI generated - explain what all the generated code does in moderate detail.
 
-- The code was written with Claude (Anthropic) as a coding assistant; I specified the features and built the hardware. Version 2.7 was run on a real Flipper Zero with official firmware 1.5.1 (all pages, sample loading, effects, CHAOS receivers, screensaver, clean exit). Version 2.8 (LFO, mute, knob value display) and versions 3.0 and 3.1 (BASS, SETS, screensaver) were run on the same device and firmware. Not yet verified on hardware: MIDI with a cable connected and pad mode with the shield buttons. What the code does:
+- The code was written with Claude (Anthropic) as a coding assistant; I specified the features and built the hardware. Version 2.7 was run on a real Flipper Zero with official firmware 1.5.1 (all pages, sample loading, effects, CHAOS receivers, screensaver, clean exit). Version 2.8 (LFO, mute, knob value display) and versions 3.0 to 3.2 (BASS, SETS, screensaver) were run on the same device and firmware. Not yet verified on hardware: MIDI with a cable connected and pad mode with the shield buttons. What the code does:
   - audio_engine.c: a render thread fills a ring buffer with 64-sample blocks (4-voice synth with ADSR and resonant state-variable filter, six drum voices (synthesized or WAV samples), delay, drive, bitcrusher); a TIM1 update interrupt writes one 8-bit sample per 16 PWM periods (250 kHz carrier) to PA7, or the internal speaker is used. A 16-step sequencer with patterns A/B and swing runs inside the render thread.
   - main.c: user interface (nine pages, screensaver), input handling, settings, session file, WAV file selection via the dialogs service; it redraws the screen only when something visible changed.
   - presets.c: table of the ten presets.

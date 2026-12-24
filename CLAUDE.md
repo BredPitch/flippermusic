@@ -5,14 +5,14 @@ Wird als **Einsteiger-Lötbausatz** (inkl. PCB) verkauft – alle Entscheidungen
 (Bauteilwahl, Footprints, Anleitung) müssen einsteigertauglich bleiben:
 nur THT-Bauteile, Pads ≥ 1,8 mm, Pad-Pad-Abstand ≥ 0,5 mm.
 
-Stand: 25.11.2026 – aktuelle Platine **Rev 2.5**, aktuelle App **3.1** (24.12.2026, Ordner `flipper_music_app_v2_1`, mit MIDI über J3, Pad-Modus, Sitzung speichern, LFO, Mute je Spur, Presets, 8 Speicherplätze und 303-Bass), Fertigungsdaten bestellfertig.
+Stand: 25.11.2026 – aktuelle Platine **Rev 2.5**, aktuelle App **3.2** (24.12.2026, Ordner `flipper_music_app_v2_1`, mit MIDI über J3, Pad-Modus, Sitzung speichern, LFO, Mute je Spur, Presets, 8 Speicherplätze und 303-Bass), Fertigungsdaten bestellfertig.
 
 **Zuerst lesen:** `ENTWICKLUNGSVERLAUF.md` (Verlauf, Entscheidungen, offene Punkte nach Priorität)
 und `hardware/fertigung/BESTELLUNG.md` (Bestellpaket, Preise, Prüfergebnis).
 
 ## Ordnerstruktur
 - `firmware/` – Flipper-Apps in C (Build mit ufbt)
-  - `flipper_music_app_v2_1/` – **aktuell (App 3.1)**: eigene Klangerzeugung (8-Bit-PWM, 15.625 Hz), Pattern A/B,
+  - `flipper_music_app_v2_1/` – **aktuell (App 3.2)**: eigene Klangerzeugung (8-Bit-PWM, 15.625 Hz), Pattern A/B,
     Seiten DRUMS/SYNTH/BASS/KIT/FX/LFO/SOUND/CHAOS/SETS, WAV-Samples, SHIFT-Potiebene, MIDI über J3. Dateien: main.c, audio_engine.c, shield.c, chaos.c, midi.c, saver.c (Bildschirmschoner), presets.c (Preset-Grooves), bass.c (Generator für Basslinien),
     music_studio.h, ms_math.h, application.fam, music_studio_10px.png, saver_sprites.h (Delfin, erzeugt von tools/make_dolphin.py)
   - `klanglabor_emulator/` – App-Quellen als WebAssembly für das Klanglabor (Stand App 2.1, noch nicht auf 2.3 gebracht)

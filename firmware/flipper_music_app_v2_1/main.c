@@ -197,6 +197,8 @@ typedef struct {
     uint8_t saver_sel;
     bool saver_on;
     uint32_t saver_t0;
+    bool shift_seen; /* SHIFT war beim Start des Schoners schon gedrueckt */
+    uint32_t shift_t0; /* SHIFT am Shield gedrueckt seit, 0 = losgelassen */
     MsSaver saver;
     /* Neu zeichnen nur, wenn sich etwas geaendert hat (ui_tick) */
     volatile bool ui_dirty; /* Eingabe, Taster oder Meldung */
@@ -1569,6 +1571,22 @@ static void poll_shield(App* app) {
                       (b.shift != app->buttons_prev.shift);
     if(edge) app->ui_dirty = true;
     if(edge || (moved && app->pots_on)) shield_activity(app);
+    /* Taster beenden den Bildschirmschoner und wirken zugleich, Potis nicht. SHIFT zaehlt erst nach 0,15 s:
+     * so weckt ihn eine wacklige SHIFT-Leitung beim Drehen nicht auf */
+    const uint32_t now = furi_get_tick();
+    if(!b.shift) {
+        app->shift_t0 = 0;
+        app->shift_seen = false;
+    } else if(!app->shift_t0)
+        app->shift_t0 = now | 1u;
+    if(app->saver_on &&
+       ((b.play && !app->buttons_prev.play) || (b.rec && !app->buttons_prev.rec) ||
+        (b.chaos && !app->buttons_prev.chaos) ||
+        (app->shift_t0 && !app->shift_seen && now - app->shift_t0 >= furi_ms_to_ticks(150)))) {
+        app->saver_on = false;
+        app->last_input = now;
+        app->ui_dirty = true;
+    }
     if(app->pads) {
         pads_buttons(app, &b);
     } else {
@@ -2343,6 +2361,15 @@ static void draw_page(Canvas* c, App* app) {
     canvas_clear(c);
     if(app->saver_on) {
         draw_saver(c, app);
+        if(app->pots_on &&
+           knob_popup_on(app)) { /* Potiwert unten ueber der weiterlaufenden Szene */
+            canvas_set_color(c, ColorBlack);
+            canvas_draw_box(c, 0, 53, 128, 11);
+            canvas_set_color(c, ColorWhite);
+            canvas_draw_line(c, 0, 53, 127, 53);
+            canvas_set_color(c, ColorBlack);
+            draw_knob(c, app);
+        }
         return;
     }
     switch(app->page) {
@@ -2972,6 +2999,8 @@ int32_t music_studio_app(void* p) {
             memset(&app->saver, 0, sizeof(app->saver));
             app->ui_last = app->saver_t0 - furi_ms_to_ticks(100); /* sofort zeichnen */
             app->saver_on = true;
+            app->shift_seen =
+                app->shift_shield; /* schon gehaltenes SHIFT weckt nicht sofort wieder */
         }
     }
 

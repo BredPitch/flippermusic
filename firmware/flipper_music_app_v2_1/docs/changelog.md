@@ -1,3 +1,6 @@
+v3.2:
+Screensaver: disco fog, letters that melt from the top and a message rising from the puddle. Turning a knob shows its value while the show goes on. Shield buttons now end the screensaver
+
 v3.1:
 BASS page: resonance, envelope, decay and accent now have a clear effect, and the bass no longer passes through the master filter. Drive comes in gently and the presets use much less of it. Screensaver: melting letters next to the smiley, and dreams when the music stops
 
