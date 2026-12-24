@@ -255,6 +255,9 @@ Bericht: `hardware/fertigung/LEITERPLATTEN_ANBIETER.md`
 - Vorher beendeten Shield-Taster den Schoner nicht. SHIFT zählt erst nach 0,15 s, damit die wacklige SHIFT-Leitung des Prototyps (2.16) ihn nicht beim Drehen beendet.
 - Nebel: Punkteraster aus drei wandernden Wellen. Teuer ist das Zeichnen der Einzelpunkte (kurz 45–50 % CPU); Audio hat Vorrang und blieb ohne Unterlauf.
 - **Speicher wird knapp:** rund 4 KB frei im ungünstigsten Moment mit Delay (3.1: 7 KB). Vor weiteren großen Funktionen Platz schaffen.
+- **Korrektur (Build „Offiziell“):** Die erste veröffentlichte Datei enthielt Testcode (simulierte Potis, abgeschaltete Shield-Taster). Ursache: Testfassung und App wurden gleichzeitig gebaut,
+  ufbt nutzt für beide denselben Ordner `~/.ufbt/build`. Quellcode, Momentum- und Unleashed-Build waren nicht betroffen. Datei ersetzt; im Schoner 39 s ohne Potianzeige.
+  **Regel:** nie zwei Builds mit demselben `UFBT_HOME` gleichzeitig, vor der Auslieferung `ufbt -c` und Neubau.
 - **Offen:** echte Potis und Taster im Schoner.
 
 ---

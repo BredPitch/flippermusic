@@ -423,6 +423,7 @@ Geprüft wurde bisher (Stand 05.11.2026, offizielle Firmware Commit 9981d9d4 vom
   Audio 39 % CPU, Anzeige bis 28 %; Traum bei Stopp geprüft. Klang nur gemessen, nicht gehört.
 - **24.12.2026, App 3.2:** Alle drei Builds ohne Warnungen, `ufbt lint` ohne Befund. Am Flipper (Offiziell 1.5.1, stumm) mit einer Testfassung, die Poti und SHIFT simuliert und die Szene
   vorzieht: ganze Schmelzszene, Potiwert über Bühne und Buchstaben, SHIFT beendet den Schoner. Kein Unterlauf; Anzeige im Nebel kurz 45–50 % CPU, sonst 17–30 %, Audio 39 %.
+  Die zuerst veröffentlichte Datei für die offizielle Firmware enthielt versehentlich Testcode und wurde am selben Tag ersetzt.
   Speicher frei im ungünstigsten Moment mit Delay rund 4 KB. **Nicht geprüft:** echtes Drehen und echte Taster im Schoner, Momentum und Unleashed am Gerät.
 
 **Noch nicht am Gerät geprüft:** Shield-Betrieb (Potis, Taster, LM386), CHAOS-Quellen und CPU-Last bei starkem Funkrauschen.
