@@ -101,7 +101,7 @@ Schraubklemme J2 (Phoenix 1715721) für 8-Ω-Lautsprecher; Zobel R8 10 Ω + C7 4
   `footprint_check.py` vergleicht Footprints mit der KiCad-Bibliothek.
 - KiCad selbst ist in der Arbeitsumgebung nicht verfügbar. Wer KiCad hat: Datei öffnen,
   Fläche füllen (B), DRC laufen lassen – als zweite Prüfung vor der Bestellung.
-- Widerstände auf Rev 2.5 mit ca. 2 mm Abstand zur Platine einlöten: Unter R3 (SHIFT) läuft die RELEASE-Bahn, Kontakt löst falsches SHIFT aus
+- Widerstände auf Rev 2.5 mit ca. 2 mm Abstand zur Platine einlöten: Unter R3 (SHIFT) läuft die RELEASE-Bahn, eine Verbindung dort löst falsches SHIFT aus. Anheben allein hat am Prototyp nicht gereicht, Stelle auch reinigen
   (`ENTWICKLUNGSVERLAUF.md` 2.16, Messprogramm `firmware/pruefungen/leitungstest/`).
 - Bauteilmaße nur aus Herstellerunterlagen; Unbelegtes als „nicht verifiziert“ kennzeichnen.
 - Firmware-Build mit ufbt.

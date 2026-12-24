@@ -207,6 +207,13 @@ Bericht: `hardware/fertigung/LEITERPLATTEN_ANBIETER.md`
   keine Bauteilkörper. Auch unter Draht oder Endkappe von R2, R4, R5, R7, R8 und R9 kreuzen fremde Bahnen.
 - **Abhilfe:** Widerstände mit ca. 2 mm Abstand einlöten (Anleitung Schritt 1 geändert, dort stand „flat onto the board“).
   Für eine nächste Revision die Bahnen unter den Widerständen auf die Unterseite legen und die Prüfung in `build.py` ergänzen.
+- **Nachmessung nach dem Anheben von R3 (24.12.2026, Zellstoff untergelegt, nicht gereinigt):** Der Fehler ist noch da. SHIFT folgt weiter RELEASE
+  und nicht der Masse (RELEASE ca. 1,5 V: SHIFT ca. 2,2 V; RELEASE ca. 2,4 V: SHIFT über 2,5 V; RELEASE 0 V: SHIFT ca. 0,8 bis über 2,5 V, driftend).
+  Die Verbindung hat jetzt meist ca. 3 bis 11 kΩ, zeitweise mehr. Der Körper von R3 allein ist damit nicht die Ursache. Ein driftender Wert im
+  kΩ-Bereich spricht eher für einen leitenden Belag (z. B. Flussmittelreste) als für Metallkontakt; **nicht verifiziert**.
+  Engste Stelle beider Netze ist weiterhin die Ecke am linken Ende von R3: SHIFT-Via (58,0/39,0) zur RELEASE-Bahn 0,37 mm Kupferabstand,
+  R3-Pad 1 zur Bahn 0,66 mm. Nächste Schritte: Zellstoff entfernen, reinigen, trocknen, erneut messen. Bleibt der Fehler, die RELEASE-Bahn
+  beidseitig der Stelle trennen und mit einem isolierten Draht von RV4 Pin 2 zu J1B Pin 16 überbrücken.
 - Das Springen des RELEASE-Potis (2.13, 2.14) passt zur selben Ursache: Über die wacklige Verbindung zieht R3 die Poti-Spannung hoch.
 
 ---
