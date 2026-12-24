@@ -44,6 +44,9 @@ int main(int argc, char** argv) {
             for(int t = 0; t < 4; t++) { ok &= strlen(s->drums[b][t]) == 16 && strspn(s->drums[b][t], "Xo.") == 16; ok &= s->tune[t] >= -12 && s->tune[t] <= 12 && s->ddecay[t] <= 127; }
             for(int k = 0; k < 16; k++) ok &= s->notes[b][k] == 0 || (s->notes[b][k] >= 24 && s->notes[b][k] <= 96);
         }
+        if(s->bass) for(int b = 0; b < 2; b++) for(int k = 0; k < 16; k++) { /* Slide braucht einen Folgeton */
+            const char f = s->bass->flags[b][k]; const uint8_t n = s->bass->notes[b][k], nx = k < 15 ? s->bass->notes[b][k + 1] : s->bass->notes[!b][0];
+            ok &= n == 0 || ms_bass_valid(n); if(f != '.') ok &= n != 0; if(f == 's' || f == 'b') ok &= nx != 0; }
         ok &= step_samples(s->bpm) * s->dly_time < DLY_N; /* Echo passt ungekuerzt in den Puffer */
         int n; double c, d;
         const double dr = render(s, 4, 1, &n, &d), sy = render(s, 4, 2, &n, &d), all = render(s, 8, 0, &n, &c);

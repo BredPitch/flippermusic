@@ -13,6 +13,8 @@ typedef enum {
     FontSecondary
 } Font;
 #define COUNT_OF(x)       (sizeof(x) / sizeof((x)[0]))
+#define MIN(a, b)        ((a) < (b) ? (a) : (b))
+#define MAX(a, b)        ((a) > (b) ? (a) : (b))
 #define CLAMP(x, hi, lo)  ((x) > (hi) ? (hi) : ((x) < (lo) ? (lo) : (x)))
 void canvas_set_color(Canvas* c, Color col);
 void canvas_set_font(Canvas* c, Font f);

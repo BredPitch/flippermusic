@@ -36,6 +36,12 @@ uvx --from ziglang python -m ziglang cc -O2 -I. miditest.c -lm -o miditest.exe &
 uvx --from ziglang python -m ziglang cc -O2 -I. lfotest.c -lm -o lfotest.exe && ./lfotest.exe
 ```
 
+`basstest` (App 3.0): Generator, Tonhöhe, Slide, Akzent, Filterstabilität und Pattern-Halt bei A+B; mit Zielordner zusätzlich eine Hörprobe.
+
+```bash
+uvx --from ziglang python -m ziglang cc -O2 -I. basstest.c -lm -o basstest.exe && ./basstest.exe [Ordner]
+```
+
 `presettest` (App 2.9): prüft die Preset-Tabelle, misst Pegel und Balance und schreibt mit Zielordner je Preset eine WAV-Datei.
 
 ```bash

@@ -12,6 +12,21 @@
 #define SW(pct)     ((uint8_t)(((pct) - 50) * 381 / 50))
 #define LFO(bars16) ((uint8_t)((bars16) * 16 + 8)) /* Stufe: 0 = 4 bar, 1 = 2 bar, 2 = 1 bar ... */
 
+static const MsBassPreset acid_bass = {
+    .notes =
+        {{33, 0, 33, 45, 0, 33, 36, 0, 33, 33, 0, 45, 43, 0, 31, 33},
+         {33, 0, 33, 45, 0, 33, 36, 0, 33, 40, 0, 45, 48, 46, 43, 31}},
+    .flags = {"a.s..sa..a.b..s.", "a.s..sa.sa.bs.sa"},
+    .wave = 0,
+    .cut = 34,
+    .res = 104,
+    .env = 78,
+    .dec = 52,
+    .acc = 92,
+    .drive = 52,
+    .level = 104,
+};
+
 static const MsPreset presets[] = {
     {
         /* rollend: Ghost-Kick vor Schlag 2 und 4, Offbeat-Hat ueber leisen Sechzehnteln */
@@ -43,32 +58,28 @@ static const MsPreset presets[] = {
     },
     {
         .name = "Acid",
-        .bpm = 126,
+        .bpm = 128,
         .swing = SW(50),
         .drums =
             {{"X...X...X...X...", "................", "..X...X...X...X.", "....X.......X..."},
              {"X...X...X...X..o", "..........o.ooXX", "..X...X...X.o.X.", "....X.......X..."}},
-        .notes =
-            {{45, 0, 45, 57, 0, 45, 48, 0, 45, 45, 0, 57, 55, 0, 43, 45},
-             {45, 0, 45, 57, 0, 45, 48, 0, 45, 52, 0, 57, 60, 0, 55, 43}},
         .tune = {0, 0, 0, 0},
         .ddecay = {66, 56, 80, 64},
-        .filter = 88,
-        .resonance = 92,
+        .filter = 122,
+        .resonance = 8,
         .attack = 0,
         .release = 34,
         .decay = 70,
-        .sustain = 8,
-        .wave = MsWaveSaw,
-        .envmod = 62,
-        .glide = 14,
-        .drive = 40,
+        .sustain = 40,
+        .wave = MsWaveSquare,
+        .drive = 10,
         .dly_time = 3,
         .dly_fb = 40,
-        .dly_mix = 16,
+        .dly_mix = 18,
         .lfo_rate = LFO(0),
-        .lfo_depth = 30,
+        .lfo_depth = 0,
         .lfo_wave = MsLfoTriangle,
+        .bass = &acid_bass,
     },
     {
         /* offene Hat auf den Offbeats, leise Hats auf den geraden Sechzehnteln, Zusatz-Kick am Taktende */
@@ -318,6 +329,11 @@ void ms_preset_apply(const MsPreset* s, MsParams* p, MsPattern pats[2]) {
             }
             pats[k].notes[i] = s->notes[k][i] ? s->notes[k][i] : MS_NO_NOTE;
             pats[k].chaos_notes[i] = MS_NO_NOTE;
+            const uint8_t bn = s->bass ? s->bass->notes[k][i] : 0;
+            const char bf = s->bass ? s->bass->flags[k][i] : '.';
+            pats[k].bass[i] = bn ? bn : MS_NO_NOTE;
+            pats[k].bflag[i] = (uint8_t)((bf == 'a' || bf == 'b' ? MsBassAccent : 0) |
+                                         (bf == 's' || bf == 'b' ? MsBassSlide : 0));
         }
     for(size_t t = 0; t < MS_TRACK_SYN; t++) {
         p->tune[t] = s->tune[t];
@@ -325,6 +341,19 @@ void ms_preset_apply(const MsPreset* s, MsParams* p, MsPattern pats[2]) {
     }
     for(size_t t = 0; t < MS_TRACKS; t++)
         p->mute[t] = false;
+    p->bass_mute = false;
+    if(s->bass) {
+        const MsBassPreset* b = s->bass;
+        p->bass_wave = b->wave;
+        p->bass_cut = b->cut;
+        p->bass_res = b->res;
+        p->bass_env = b->env;
+        p->bass_dec = b->dec;
+        p->bass_acc = b->acc;
+        p->bass_drive = b->drive;
+        p->bass_level = b->level;
+        p->bass_key = b->notes[0][0];
+    }
     p->pat_mode = MsPatAB;
     p->bpm = s->bpm;
     p->swing = s->swing;

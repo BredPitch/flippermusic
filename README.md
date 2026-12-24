@@ -4,7 +4,7 @@ Drum-Machine und Synthesizer als Erweiterungsplatine für den Flipper Zero – e
 (nur THT-Bauteile), 40C3 Special Edition.
 
 - **Platine:** Rev 2.5, 70 × 56 mm, LM386-Verstärker, 4 Potis, 4 Taster, Anschluss J3 für Zubehör
-- **App:** Music Studio 2.9 – eigene Klangerzeugung (8-Bit-PWM, 15.625 Hz), Seiten DRUMS, SYNTH, KIT, FX, LFO, SOUND, CHAOS, SETS (Presets und Speicherplätze),
+- **App:** Music Studio 3.0 – eigene Klangerzeugung (8-Bit-PWM, 15.625 Hz), Seiten DRUMS, SYNTH, BASS (303-Stil), KIT, FX, LFO, SOUND, CHAOS, SETS (Presets und Speicherplätze),
   WAV-Samples, SHIFT-Potiebene, Pattern A/B, Bildschirmschoner mit Delfin und Acid-Smiley, MIDI über J3, Chaos-Modus mit IR- und 433-MHz-Empfang (nur Empfang)
 
 ## Selber nachbauen (build your own)
@@ -17,7 +17,7 @@ Wer die Platine selbst bestellen will, findet dort auch den Link zu den Gerber-D
 
 | Ordner | Inhalt |
 |---|---|
-| `firmware/flipper_music_app_v2_1/` | Quellcode der aktuellen App (Version 2.9), Bedienung in der README dort; `docs/` und `screenshots/` für den Flipper-App-Katalog |
+| `firmware/flipper_music_app_v2_1/` | Quellcode der aktuellen App (Version 3.0), Bedienung in der README dort; `docs/` und `screenshots/` für den Flipper-App-Katalog |
 | `firmware/klanglabor_emulator/` | App als WebAssembly für das Klanglabor (noch Stand App 2.1) |
 | `firmware/build/` | fertige `.fap`-Dateien für Offiziell 1.5.1, Momentum mntm-012, Unleashed unlshd-097 |
 | `firmware/samples/` | selbst erzeugte Beispiel-WAVs für die KIT-Seite |

@@ -1,5 +1,5 @@
 /* Zeichnet den Bildschirmschoner (saver.c der App, unveraendert) am PC.
- * Aufruf: vorschau <play 0|1> <Dauer ms> > bilder.bin   (je Bild 128*64 Byte, 80 ms Abstand wie auf dem Geraet)
+ * Aufruf: vorschau <play 0|1> <Dauer ms> [ab ms] > bilder.bin   (je Bild 128*64 Byte, 80 ms Abstand wie auf dem Geraet)
  * Kreise nach dem Verfahren der u8g2-Bibliothek, Text nur angedeutet. */
 #include "../../flipper_music_app_v2_1/saver.c"
 #include <stdio.h>
@@ -92,6 +92,7 @@ int main(int argc, char** argv) {
     MsSaver s;
     memset(&s, 0, sizeof(s));
     long worst = 0;
+    const uint32_t from = argc > 3 ? (uint32_t)atoi(argv[3]) : 0u; /* ab hier ausgeben */
     for(uint32_t t = 0; t < len; t += 80) {
         s.t = t;
         s.playing = play;
@@ -102,7 +103,7 @@ int main(int argc, char** argv) {
         c.dots = 0;
         ms_saver_draw(&c, &s);
         if(c.dots > worst) worst = c.dots;
-        fwrite(c.px, 1, sizeof(c.px), stdout);
+        if(t >= from) fwrite(c.px, 1, sizeof(c.px), stdout);
     }
     fprintf(stderr, "max. Pixelzugriffe je Bild: %ld\n", worst);
     return 0;

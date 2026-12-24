@@ -6,6 +6,7 @@ A drum machine and synthesizer with its own sound engine (8-bit PWM, 15.6 kHz). 
 
 - **DRUMS**: 16-step sequencer with kick, snare, hi-hat, clap and a synth track. Every synth step can have its own note, so you can build melodies. Two patterns A and B, played alone or alternating every bar. Move left from step 1 to the track letter and press OK to mute a track
 - **SYNTH**: play notes live with the arrow keys, four waveforms, octave switch
+- **BASS**: a bass voice in the style of the TB-303 with its own filter, accent and slide per step, and a generator for new acid lines
 - **KIT**: tune, decay and sound of each drum, including your own WAV samples
 - **FX**: tempo-synced delay with feedback, drive, bitcrusher, swing, glide and filter envelope
 - **LFO**: moves filter, pitch or volume, synced to the tempo or free, five waveforms
@@ -15,7 +16,7 @@ A drum machine and synthesizer with its own sound engine (8-bit PWM, 15.6 kHz). 
 
 ## Shield controls
 
-- Knobs: filter, resonance, attack, release
+- Knobs: filter, resonance, attack, release (cutoff, resonance, envelope and decay on the BASS page)
 - Hold SHIFT for a second knob layer on every page
 - SHIFT + down makes a drum step soft (ghost note), SHIFT + up loud again
 - Turning a knob briefly shows its name and value
@@ -32,7 +33,7 @@ Patterns A and B and all settings are saved when you leave the app and come back
 
 ## Screensaver
 
-After a few seconds without input a dolphin with headphones jams along on stage to your pattern while an acid smiley dances across the speakers. Both fall asleep when the music stops. Any key brings you back.
+After a few seconds without input a dolphin with headphones jams along on stage to your pattern while an acid smiley dances across the speakers. After about a minute the smiley grows and melts. Both fall asleep when the music stops. Any key brings you back.
 
 ## Samples
 

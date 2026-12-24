@@ -1,3 +1,6 @@
+v3.0:
+BASS page: a bass voice in the style of the TB-303 with accent and slide per step, its own filter and a generator for acid lines. While you edit, the visible pattern keeps repeating instead of switching between A and B. Leave the screensaver on for a minute and watch the smiley
+
 v2.9:
 SETS page: ten ready-made grooves from techno to dub and eight slots for your own sets, with undo. Soft steps (ghost notes): hold SHIFT and press down on a drum step. SHIFT + Back goes to the previous page
 

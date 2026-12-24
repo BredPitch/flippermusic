@@ -5,6 +5,8 @@
  *   DRUMS  - Sequencer: </> Schritt, ^/v Spur, OK Schritt setzen, OK halten Start/Stop
  *            links neben Schritt 1 liegt der Spurbuchstabe: OK schaltet dort die Spur stumm
  *   SYNTH  - OK halten = Ton, ^/v Halbton, </> Oktave
+ *   BASS   - Basslinie nach Art der TB-303: </> Schritt, ^/v Ton, OK Ton/Akzent/Slide weiterschalten;
+ *            links neben Schritt 1 liegt die Liste mit Generator und Klang. Potis: Cutoff, Resonanz, Env, Decay
  *   KIT    - je Drum-Spur Tune, Decay und Klangquelle (eingebaut oder WAV-Sample von der SD-Karte)
  *   FX     - Delay (taktsynchron, Feedback), Drive, Crush, Swing, Glide, Env-Mod
  *   LFO    - langsame Schwingung auf Filter, Tonhoehe oder Lautstaerke, im Takt oder frei
@@ -38,6 +40,7 @@
 typedef enum {
     PageDrums,
     PageSynth,
+    PageBass,
     PageKit,
     PageFx,
     PageLfo,
@@ -114,6 +117,25 @@ typedef enum {
     ItemMidiCh,
     ItemCount,
 } SoundItem;
+
+typedef enum {
+    BassItemNew,
+    BassItemPrev,
+    BassItemKey,
+    BassItemWave,
+    BassItemCut, /* ab hier vier Werte in der Reihenfolge der Potis */
+    BassItemRes,
+    BassItemEnv,
+    BassItemDec,
+    BassItemAcc,
+    BassItemDrive,
+    BassItemLevel,
+    BassItemMute,
+    BassItemCount,
+} BassItem;
+
+#define PAT_HOLD_MS \
+    3000u /* A+B: so lange nach der letzten Taste bleibt das bearbeitete Pattern stehen */
 
 /* Bildschirmschoner: Wartezeit in Sekunden, 0 = aus */
 static const uint8_t saver_secs[] = {0, 5, 15, 30, 60};
@@ -198,6 +220,14 @@ typedef struct {
     /* FX / KIT */
     uint8_t fx_sel;
     uint8_t lfo_sel;
+    /* BASS */
+    uint8_t bass_step;
+    bool bass_list; /* Liste mit Generator und Klang statt der Schritte */
+    uint8_t bass_sel;
+    uint8_t bass_note; /* Ton fuer leere Schritte */
+    uint8_t bass_old[2][MS_STEPS]; /* Linie vor dem letzten "New line": Noten, Merkmale */
+    int8_t bass_old_pat; /* gehoert zu Pattern 0/1, -1 = keine */
+    uint32_t last_edit; /* letzte Taste beim Bearbeiten eines Patterns, 0 = keine */
     /* SETS */
     bool set_slots; /* Liste: false = Presets, true = Speicherplaetze */
     uint8_t set_sel[2]; /* Auswahl je Liste */
@@ -611,6 +641,183 @@ static void input_synth(App* app, const InputEvent* ev) {
     }
 }
 
+/* ------------------------------------------------------------------ BASS */
+static volatile uint8_t* bass_value(App* app, uint8_t it) {
+    MsParams* p = &app->params;
+    volatile uint8_t* const v[] = {
+        &p->bass_cut,
+        &p->bass_res,
+        &p->bass_env,
+        &p->bass_dec,
+        &p->bass_acc,
+        &p->bass_drive,
+        &p->bass_level};
+    return (it >= BassItemCut && it <= BassItemLevel) ? v[it - BassItemCut] : NULL;
+}
+
+/* Ton des Schritts anspielen, solange das Pattern steht (laeuft es, hoert man ihn ohnehin) */
+static void bass_preview(App* app, uint8_t s) {
+    const MsPattern* pat = PAT(app);
+    if(ms_bass_valid(pat->bass[s]) && !ms_engine_is_playing(app->engine))
+        ms_engine_send(app->engine, MsEvBass, pat->bass[s], pat->bflag[s]);
+}
+
+static void bass_set_note(App* app, int note) {
+    MsPattern* pat = PAT(app);
+    const uint8_t s = app->bass_step;
+    app->bass_note = (uint8_t)CLAMP(note, MS_BASS_MAX, MS_BASS_MIN);
+    if(!ms_bass_valid(pat->bass[s])) pat->bflag[s] = 0;
+    pat->bass[s] = app->bass_note;
+    bass_preview(app, s);
+}
+
+static void bass_new_line(App* app) {
+    const uint8_t k = edit_index(app);
+    MsPattern* pat = &app->pats[k];
+    for(size_t i = 0; i < MS_STEPS; i++) {
+        app->bass_old[0][i] = pat->bass[i];
+        app->bass_old[1][i] = pat->bflag[i];
+    }
+    app->bass_old_pat = (int8_t)k;
+    ms_bass_generate(pat, app->params.bass_key, furi_hal_random_get());
+    toast(app, k ? "New line in pattern B" : "New line in pattern A");
+}
+
+/* Linie vor "New line" zurueckholen; noch einmal tauscht wieder zurueck */
+static void bass_prev_line(App* app) {
+    if(app->bass_old_pat < 0) {
+        toast(app, "No previous line");
+        return;
+    }
+    MsPattern* pat = &app->pats[app->bass_old_pat];
+    for(size_t i = 0; i < MS_STEPS; i++) {
+        const uint8_t n = pat->bass[i], f = pat->bflag[i];
+        pat->bass[i] = app->bass_old[0][i];
+        pat->bflag[i] = app->bass_old[1][i];
+        app->bass_old[0][i] = n;
+        app->bass_old[1][i] = f;
+    }
+    toast(app, app->bass_old_pat ? "Lines swapped (B)" : "Lines swapped (A)");
+}
+
+/* Grundton aendern: beide Patterns wandern mit, solange alle Toene im Bereich bleiben */
+static void bass_transpose(App* app, int dir) {
+    const int key = app->params.bass_key + dir;
+    if(key < MS_BASS_MIN || key > MS_BASS_MIN + 23) return;
+    for(size_t k = 0; k < 2; k++)
+        for(size_t i = 0; i < MS_STEPS; i++) {
+            const uint8_t n = app->pats[k].bass[i];
+            if(ms_bass_valid(n) && !ms_bass_valid((uint8_t)(n + dir))) {
+                toast(app, "Line at end of range");
+                return;
+            }
+        }
+    for(size_t k = 0; k < 2; k++)
+        for(size_t i = 0; i < MS_STEPS; i++)
+            if(ms_bass_valid(app->pats[k].bass[i]))
+                app->pats[k].bass[i] = (uint8_t)(app->pats[k].bass[i] + dir);
+    app->params.bass_key = (uint8_t)key;
+}
+
+static void input_bass_list(App* app, const InputEvent* ev) {
+    MsParams* p = &app->params;
+    const uint8_t it = app->bass_sel;
+    if(ev->key == InputKeyUp) {
+        app->bass_sel = (it + BassItemCount - 1) % BassItemCount;
+        return;
+    }
+    if(ev->key == InputKeyDown) {
+        app->bass_sel = (it + 1) % BassItemCount;
+        return;
+    }
+    const bool once = ev->type == InputTypeShort;
+    if(ev->key == InputKeyOk) {
+        if(!once) return;
+        if(it == BassItemNew)
+            bass_new_line(app);
+        else if(it == BassItemPrev)
+            bass_prev_line(app);
+        else
+            app->bass_list = false;
+        return;
+    }
+    const int dir = ev->key == InputKeyRight ? 1 : -1;
+    volatile uint8_t* v = bass_value(app, it);
+    if(v) {
+        *v = (uint8_t)CLAMP((int)*v + dir * (once ? 4 : 8), 127, 0);
+        if(it <= BassItemDec) { /* der neue Wert gilt, bis das Poti bewegt wird */
+            const uint8_t k = it - BassItemCut;
+            app->pot_ref[k] = app->pots[k];
+            app->pot_caught[k] = false;
+        }
+    } else if(it == BassItemKey) {
+        bass_transpose(app, dir);
+    } else if(!once) {
+        return;
+    } else if(it == BassItemWave) {
+        p->bass_wave = !p->bass_wave;
+    } else if(it == BassItemMute) {
+        p->bass_mute = !p->bass_mute;
+    } else { /* New line / Previous line: zurueck zu den Schritten */
+        app->bass_list = false;
+        app->bass_step = dir > 0 ? 0 : MS_STEPS - 1;
+    }
+}
+
+static void input_bass(App* app, const InputEvent* ev) {
+    if(ev->key == InputKeyOk && ev->type == InputTypeLong) {
+        toggle_play(app);
+        return;
+    }
+    if(!is_step(ev)) return;
+    const bool shift = app->shift_shield;
+    if(app->bass_list && !shift) {
+        input_bass_list(app, ev);
+        return;
+    }
+    if(shift && ev->key == InputKeyOk) {
+        if(ev->type == InputTypeShort) bass_new_line(app);
+        return;
+    }
+    if(app->bass_list) return;
+    MsPattern* pat = PAT(app);
+    const uint8_t s = app->bass_step;
+    const bool on = ms_bass_valid(pat->bass[s]);
+    if(ev->key == InputKeyLeft || ev->key == InputKeyRight) {
+        const int dir = ev->key == InputKeyRight ? 1 : -1;
+        if(shift) { /* Oktave */
+            const int n = on ? pat->bass[s] + 12 * dir : app->bass_note;
+            if(ms_bass_valid((uint8_t)n)) bass_set_note(app, n);
+        } else if((dir < 0 && s == 0) || (dir > 0 && s == MS_STEPS - 1)) {
+            app->bass_list = true;
+            app->bass_sel = BassItemNew;
+        } else {
+            app->bass_step = (uint8_t)(s + dir);
+        }
+    } else if(ev->key == InputKeyUp || ev->key == InputKeyDown) {
+        const bool up = ev->key == InputKeyUp;
+        if(shift) {
+            if(ev->type != InputTypeShort) return;
+            if(!on) bass_set_note(app, app->bass_note);
+            pat->bflag[s] ^= up ? MsBassAccent : MsBassSlide;
+            bass_preview(app, s);
+        } else {
+            bass_set_note(app, on ? pat->bass[s] + (up ? 1 : -1) : app->bass_note);
+        }
+    } else if(ev->key == InputKeyOk && ev->type == InputTypeShort) {
+        /* aus -> Ton -> Akzent -> Slide -> beides -> aus: geht auch ohne Shield */
+        if(!on) {
+            bass_set_note(app, app->bass_note);
+        } else if(pat->bflag[s] >= (MsBassAccent | MsBassSlide)) {
+            pat->bass[s] = MS_NO_NOTE;
+            pat->bflag[s] = 0;
+        } else {
+            pat->bflag[s]++;
+            bass_preview(app, s);
+        }
+    }
+}
+
 static uint8_t* item_value(App* app, SoundItem it) {
     switch(it) {
     case ItemVolume:
@@ -675,6 +882,8 @@ static void input_sound(App* app, const InputEvent* ev) {
             for(size_t t = 0; t < MS_TRACK_SYN; t++)
                 pat->steps[t][i] = false;
             pat->notes[i] = MS_NO_NOTE;
+            pat->bass[i] = MS_NO_NOTE;
+            pat->bflag[i] = 0;
         }
         toast(app, edit_index(app) ? "Pattern B cleared" : "Pattern A cleared");
         break;
@@ -1004,7 +1213,11 @@ static void handle_input(App* app, const InputEvent* ev) {
         }
         return;
     }
+    if(app->page == PageDrums || app->page == PageBass) app->last_edit = app->last_input | 1u;
     switch(app->page) {
+    case PageBass:
+        input_bass(app, ev);
+        break;
     case PageDrums:
         input_drums(app, ev);
         break;
@@ -1091,6 +1304,12 @@ static void shift_pot(App* app, uint8_t i, uint8_t v) {
         break;
     case PageSets:
         break;
+    case PageBass:
+        if(i == 0) p->bass_acc = v;
+        if(i == 1) p->bass_drive = v;
+        if(i == 2) p->bass_level = v;
+        if(i == 3) p->bpm = (uint8_t)(MS_BPM_MIN + v * (MS_BPM_MAX - MS_BPM_MIN) / 127);
+        break;
     default:
         if(i == 0) p->chaos_depth = v;
         break;
@@ -1124,6 +1343,9 @@ static void shift_labels(App* app, const char* l[4]) {
         break;
     case PageSets:
         break;
+    case PageBass:
+        l[0] = "Accent", l[1] = "Drive", l[2] = "Level", l[3] = "BPM";
+        break;
     default:
         l[0] = "Amount";
         break;
@@ -1133,6 +1355,12 @@ static void shift_labels(App* app, const char* l[4]) {
 /* Name und Wert zu Poti i fuer die Wertanzeige; false: das Poti hat auf dieser Seite keine Funktion */
 static bool knob_text(App* app, uint8_t i, char* name, size_t nlen, char* val, size_t vlen) {
     const MsParams* p = &app->params;
+    if(!app->shift_shield && app->page == PageBass) {
+        static const char* const names[4] = {"Cutoff", "Resonance", "Env mod", "Decay"};
+        strlcpy(name, names[i], nlen);
+        snprintf(val, vlen, "%u", *bass_value(app, BassItemCut + i));
+        return true;
+    }
     if(!app->shift_shield) {
         static const char* const names[4] = {"Filter", "Resonance", "Attack", "Release"};
         const uint8_t v[4] = {p->filter, p->resonance, p->attack, p->release};
@@ -1192,6 +1420,11 @@ static bool knob_text(App* app, uint8_t i, char* name, size_t nlen, char* val, s
         break;
     case PageSound: {
         const uint8_t f[4] = {p->volume, p->decay, p->sustain, p->glide};
+        v = f[i];
+        break;
+    }
+    case PageBass: {
+        const uint8_t f[4] = {p->bass_acc, p->bass_drive, p->bass_level, p->bpm};
         v = f[i];
         break;
     }
@@ -1295,7 +1528,10 @@ static void poll_shield(App* app) {
                          ((uint32_t)app->cursor_track << 8) |
                          (app->cursor_head ? 0x80u : app->cursor_step);
     if(b.shift != app->shift_shield) app->knob_until = 0;
-    if(b.shift != app->shift_shield || (b.shift && ctx != app->shift_ctx)) {
+    /* Die BASS-Seite belegt auch die Potis ohne SHIFT anders: beim Betreten und Verlassen neu fangen */
+    const bool bass_now = app->page == PageBass, bass_was = (app->shift_ctx >> 24) == PageBass;
+    if(b.shift != app->shift_shield || (b.shift && ctx != app->shift_ctx) ||
+       bass_now != bass_was) {
         for(size_t i = 0; i < 4; i++) {
             app->pot_ref[i] = pots[i];
             app->pot_caught[i] = false;
@@ -1317,6 +1553,9 @@ static void poll_shield(App* app) {
                     shift_pot(app, i, pots[i]);
                     app->pot_applied[i] = pots[i];
                 }
+        } else if(bass_now) {
+            for(uint8_t i = 0; i < 4; i++)
+                if(app->pot_caught[i]) *bass_value(app, BassItemCut + i) = pots[i];
         } else {
             if(app->pot_caught[0]) app->params.filter = pots[0];
             if(app->pot_caught[1]) app->params.resonance = pots[1];
@@ -1419,17 +1658,21 @@ static void draw_footer(Canvas* c, App* app, const char* text, const char* shift
     }
 }
 
+/* Pattern-Anzeige: A, B oder AB (abwechselnd); "=A" heisst: bleibt stehen, solange bearbeitet wird */
+static void draw_pattern_box(Canvas* c, App* app) {
+    static const char* const m[MsPatModes] = {"A", "B", "AB"};
+    const char* text = m[app->params.pat_mode % MsPatModes];
+    if(app->params.pat_hold) text = edit_index(app) ? "=B" : "=A";
+    canvas_set_font(c, FontSecondary);
+    canvas_draw_rbox(c, 39, 0, 14, 9, 2);
+    canvas_set_color(c, ColorWhite);
+    canvas_draw_str_aligned(c, 46, 1, AlignCenter, AlignTop, text);
+    canvas_set_color(c, ColorBlack);
+}
+
 static void draw_drums(Canvas* c, App* app) {
     draw_header(c, app, "DRUMS");
-    { /* Pattern-Anzeige: A, B oder AB (abwechselnd) */
-        static const char* const m[MsPatModes] = {"A", "B", "AB"};
-        canvas_set_font(c, FontSecondary);
-        canvas_draw_rbox(c, 39, 0, 14, 9, 2);
-        canvas_set_color(c, ColorWhite);
-        canvas_draw_str_aligned(
-            c, 46, 1, AlignCenter, AlignTop, m[app->params.pat_mode % MsPatModes]);
-        canvas_set_color(c, ColorBlack);
-    }
+    draw_pattern_box(c, app);
     const int8_t play = ms_engine_current_step(app->engine);
     canvas_set_font(c, FontSecondary);
     for(uint8_t t = 0; t < MS_TRACKS; t++) {
@@ -1720,6 +1963,96 @@ static void
     }
 }
 
+static void draw_bass(Canvas* c, App* app) {
+    draw_header(c, app, "BASS");
+    draw_pattern_box(c, app);
+    const MsParams* p = &app->params;
+    const MsPattern* pat = PAT(app);
+    char buf[32];
+    if(app->bass_list) {
+        static const char* const labels[BassItemCount] = {
+            "New acid line",
+            "Previous line",
+            "Key",
+            "Wave",
+            "Cutoff",
+            "Resonance",
+            "Env mod",
+            "Decay",
+            "Accent",
+            "Drive",
+            "Level",
+            "Track"};
+        char vals[BassItemCount][12];
+        for(uint8_t i = 0; i < BassItemCount; i++) {
+            const volatile uint8_t* v = bass_value(app, i);
+            if(v)
+                snprintf(vals[i], sizeof(vals[0]), "%u", *v);
+            else
+                strlcpy(vals[i], "OK", sizeof(vals[0]));
+        }
+        note_text(p->bass_key, vals[BassItemKey], sizeof(vals[0]));
+        strlcpy(vals[BassItemWave], p->bass_wave ? "Square" : "Saw", sizeof(vals[0]));
+        strlcpy(vals[BassItemMute], p->bass_mute ? "muted" : "on", sizeof(vals[0]));
+        draw_rows(c, app->bass_sel, BassItemCount, labels, vals);
+        draw_footer(
+            c,
+            app,
+            app->bass_sel <= BassItemPrev ? "OK Create   > Steps" : "<> Value   OK Steps",
+            "SHIFT+OK = New line");
+        return;
+    }
+    /* Tonhoehen: der Ausschnitt richtet sich nach der Linie, y 13..40 */
+    int lo = 127, hi = 0;
+    for(size_t s = 0; s < MS_STEPS; s++)
+        if(ms_bass_valid(pat->bass[s])) {
+            lo = MIN(lo, (int)pat->bass[s]);
+            hi = MAX(hi, (int)pat->bass[s]);
+        }
+    const int span = MAX(24, hi - lo);
+    int px = 0, py = 0;
+    bool tied = false;
+    for(uint8_t s = 0; s < MS_STEPS; s++) {
+        const int x = s * 8;
+        const uint8_t f = pat->bflag[s];
+        const bool on = ms_bass_valid(pat->bass[s]);
+        if(on) {
+            const int y = 38 - (pat->bass[s] - lo) * 24 / span;
+            canvas_draw_box(c, x + 1, y, 5, 3);
+            if(tied) canvas_draw_line(c, px, py, x + 1, y + 1); /* Slide verbindet die Toene */
+            px = x + 5;
+            py = y + 1;
+        }
+        tied = on && (f & MsBassSlide);
+        /* Schrittzeile: Rahmen = Ton, gefuellt = Akzent, Punkt = Pause */
+        if(on && (f & MsBassAccent))
+            canvas_draw_box(c, x + 1, 44, 5, 5);
+        else if(on)
+            canvas_draw_frame(c, x + 1, 44, 5, 5);
+        else
+            canvas_draw_dot(c, x + 3, 46);
+        if(on && (f & MsBassSlide)) canvas_draw_line(c, x + 6, 48, x + 8, 48);
+        if(s % 4 == 0 && s)
+            for(int y = 13; y < 42; y += 4)
+                canvas_draw_dot(c, x - 1, y);
+    }
+    canvas_draw_rframe(c, app->bass_step * 8 - (app->bass_step ? 1 : 0), 12, 9, 39, 2);
+    const int8_t play = ms_engine_current_step(app->engine);
+    if(play >= 0) canvas_draw_box(c, play * 8 + 1, 52, 5, 2);
+    const uint8_t s = app->bass_step;
+    if(p->bass_mute) {
+        snprintf(buf, sizeof(buf), "Bass muted   < List");
+    } else if(ms_bass_valid(pat->bass[s])) {
+        static const char* const flags[4] = {"", "accent", "slide", "accent+slide"};
+        char n[6];
+        note_text(pat->bass[s], n, sizeof(n));
+        snprintf(buf, sizeof(buf), "%u: %s %s", s + 1u, n, flags[pat->bflag[s] & 3u]);
+    } else {
+        snprintf(buf, sizeof(buf), "%u: -   OK Note  hold Play", s + 1u);
+    }
+    draw_footer(c, app, buf, "^Accent vSlide <>Oct OK New");
+}
+
 static void draw_fx(Canvas* c, App* app) {
     draw_header(c, app, "FX");
     canvas_set_font(c, FontSecondary);
@@ -1998,7 +2331,10 @@ static void draw_saver(Canvas* c, App* app) {
         &app->pats[s->playing ? (app->params.pat_playing & 1u) : edit_index(app)];
     for(uint8_t k = 0; k < 4; k++)
         s->hit[k] = s->playing && ms_step_heard(pat, &app->params, k, s->step);
-    const uint8_t note = s->playing ? ms_note_heard(pat, &app->params, s->step) : MS_NO_NOTE;
+    uint8_t note = s->playing ? ms_note_heard(pat, &app->params, s->step) : MS_NO_NOTE;
+    if(note == MS_NO_NOTE && s->playing && !app->params.bass_mute &&
+       ms_bass_valid(pat->bass[s->step]))
+        note = pat->bass[s->step];
     s->note = note == MS_NO_NOTE ? -1 : (int16_t)note;
     ms_saver_draw(c, s);
 }
@@ -2015,6 +2351,9 @@ static void draw_page(Canvas* c, App* app) {
         break;
     case PageSynth:
         draw_synth(c, app);
+        break;
+    case PageBass:
+        draw_bass(c, app);
         break;
     case PageKit:
         draw_kit(c, app);
@@ -2110,6 +2449,7 @@ static void pattern_demo(MsPattern* p) {
     for(size_t i = 0; i < MS_STEPS; i++) {
         p->notes[i] = MS_NO_NOTE;
         p->chaos_notes[i] = MS_NO_NOTE;
+        p->bass[i] = MS_NO_NOTE;
     }
     for(size_t i = 0; i < MS_STEPS; i += 4)
         p->steps[0][i] = true; /* Kick 1/5/9/13 */
@@ -2183,6 +2523,9 @@ typedef struct {
     uint8_t mute[MS_TRACKS]; /* ab App 2.8 */
     uint8_t lfo_dest, lfo_wave, lfo_sync, lfo_rate, lfo_depth;
     char set_name[12]; /* ab App 2.9 */
+    uint8_t bass[2][MS_STEPS], bflag[2][MS_STEPS]; /* ab App 3.0 */
+    uint8_t bass_wave, bass_cut, bass_res, bass_env, bass_dec, bass_acc, bass_drive, bass_level;
+    uint8_t bass_mute, bass_key;
 } Session;
 
 static void session_from_app(App* app, Session* f) {
@@ -2193,6 +2536,8 @@ static void session_from_app(App* app, Session* f) {
             for(size_t t = 0; t < MS_TRACK_SYN; t++)
                 f->steps[k][t][i] = app->pats[k].steps[t][i];
             f->notes[k][i] = app->pats[k].notes[i];
+            f->bass[k][i] = app->pats[k].bass[i];
+            f->bflag[k][i] = app->pats[k].bflag[i];
         }
     f->filter = p->filter;
     f->resonance = p->resonance;
@@ -2237,6 +2582,16 @@ static void session_from_app(App* app, Session* f) {
     f->lfo_rate = p->lfo_rate;
     f->lfo_depth = p->lfo_depth;
     memcpy(f->set_name, app->set_name, sizeof(f->set_name));
+    f->bass_wave = p->bass_wave;
+    f->bass_cut = p->bass_cut;
+    f->bass_res = p->bass_res;
+    f->bass_env = p->bass_env;
+    f->bass_dec = p->bass_dec;
+    f->bass_acc = p->bass_acc;
+    f->bass_drive = p->bass_drive;
+    f->bass_level = p->bass_level;
+    f->bass_mute = p->bass_mute;
+    f->bass_key = p->bass_key;
 }
 
 static uint8_t v127(uint8_t v) {
@@ -2255,6 +2610,8 @@ static void session_to_app(App* app, const Session* f, bool device) {
             }
             const uint8_t n = f->notes[k][i];
             app->pats[k].notes[i] = (n >= 24 && n <= 96) ? n : MS_NO_NOTE;
+            app->pats[k].bass[i] = ms_bass_valid(f->bass[k][i]) ? f->bass[k][i] : MS_NO_NOTE;
+            app->pats[k].bflag[i] = f->bflag[k][i] & (MsBassAccent | MsBassSlide);
         }
     p->filter = v127(f->filter);
     p->resonance = v127(f->resonance);
@@ -2303,6 +2660,18 @@ static void session_to_app(App* app, const Session* f, bool device) {
     p->lfo_sync = f->lfo_sync != 0;
     p->lfo_rate = v127(f->lfo_rate);
     p->lfo_depth = v127(f->lfo_depth);
+    p->bass_wave = f->bass_wave & 1u;
+    p->bass_cut = v127(f->bass_cut);
+    p->bass_res = v127(f->bass_res);
+    p->bass_env = v127(f->bass_env);
+    p->bass_dec = v127(f->bass_dec);
+    p->bass_acc = v127(f->bass_acc);
+    p->bass_drive = v127(f->bass_drive);
+    p->bass_level = v127(f->bass_level);
+    p->bass_mute = f->bass_mute != 0;
+    p->bass_key = (uint8_t)CLAMP(f->bass_key, MS_BASS_MIN + 23, MS_BASS_MIN);
+    app->bass_note = p->bass_key;
+    app->bass_old_pat = -1; /* die gemerkte Linie gehoert zum alten Stand */
 }
 
 static bool session_write(App* app, const char* path) {
@@ -2440,6 +2809,8 @@ static void set_run(App* app) {
         } else {
             const MsPreset* s = ms_preset_get(i);
             ms_preset_apply(s, &app->params, app->pats);
+            app->bass_note = app->params.bass_key;
+            app->bass_old_pat = -1;
             strlcpy(app->set_name, s->name, sizeof(app->set_name));
             for(uint8_t t = 0; t < MS_TRACK_SYN; t++)
                 app->smp_file[t][0] = 0; /* Presets sind auf die eingebauten Drums abgestimmt */
@@ -2490,7 +2861,17 @@ int32_t music_studio_app(void* p) {
         .dly_fb = 48,
         .dly_mix = 0,
         .lfo_sync = true, /* Tiefe 0: der LFO wirkt, sobald Depth aufgedreht wird */
-        .lfo_rate = 72}; /* 1/4 */
+        .lfo_rate = 72, /* 1/4 */
+        .bass_cut = 40,
+        .bass_res = 96,
+        .bass_env = 72,
+        .bass_dec = 50,
+        .bass_acc = 90,
+        .bass_drive = 40,
+        .bass_level = 100,
+        .bass_key = 33}; /* A1 */
+    app->bass_note = app->params.bass_key;
+    app->bass_old_pat = -1;
     for(size_t i = 0; i < 4; i++)
         app->pot_caught[i] = true; /* beim Start gelten die Potis sofort */
     app->kit_load = -1;
@@ -2568,6 +2949,11 @@ int32_t music_studio_app(void* p) {
                 toast(app, "Delay: not enough memory");
                 furi_mutex_release(app->mutex);
             }
+            /* A+B: waehrend der Bearbeitung nicht umblaettern, danach am naechsten Taktende weiter */
+            app->params.pat_hold = app->last_edit && !app->rec &&
+                                   app->params.pat_mode == MsPatAB &&
+                                   ms_engine_is_playing(app->engine) &&
+                                   now - app->last_edit < furi_ms_to_ticks(PAT_HOLD_MS);
             if(ui_tick(app)) view_port_update(app->view_port);
         }
         fx_tick(app);

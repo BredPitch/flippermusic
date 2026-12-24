@@ -1,4 +1,10 @@
-# Music Studio 2.9 für Flipper Zero (mit Chaos-Modus und MIDI)
+# Music Studio 3.0 für Flipper Zero (mit Chaos-Modus und MIDI)
+
+> **Neu in 3.0 (24.12.2026): Acid-Bass, ruhiges Bearbeiten, schmelzender Smiley**
+> - **Seite BASS:** einstimmiger Bass nach Art der TB-303 mit eigenem Filter, Akzent und Slide je Schritt und einem Generator für Acid-Linien.
+> - **A+B springt beim Bearbeiten nicht mehr um:** Solange du auf DRUMS oder BASS Tasten drückst, wiederholt sich das sichtbare Pattern
+>   (Anzeige *=A* / *=B*). 3 s nach der letzten Taste geht es am nächsten Taktende weiter. Bei laufender Aufnahme gilt das nicht.
+> - **Bildschirmschoner:** Nach gut einer Minute wächst der Acid-Smiley in die Bildmitte und schmilzt zur Pfütze, danach geht die Show weiter.
 
 > **Neu in 2.9 (24.12.2026): Presets, Speicherplätze, leise Schritte**
 > - **Seite SETS:** 10 fertige Grooves (Techno, Acid, House, Deep House, Hip-Hop, Trap, Dub, Dub Techno, UK Garage, Drum+Bass) und
@@ -124,9 +130,9 @@ Vorher startete sie immer mit *Ausgabe: Shield* und blieb ohne Shield stumm (Bef
 
 | Firmware | Datei | API |
 |---|---|---|
-| Offiziell 1.5.1 | `music_studio_v2_9_official_fw1.5.1_api88.fap` | 88.2 |
-| Momentum mntm-012 | `music_studio_v2_9_momentum_mntm-012_api87.fap` | 87.1 |
-| Unleashed unlshd-097 | `music_studio_v2_9_unleashed_unlshd-097_api88.fap` | 88.30 |
+| Offiziell 1.5.1 | `music_studio_v3_0_official_fw1.5.1_api88.fap` | 88.2 |
+| Momentum mntm-012 | `music_studio_v3_0_momentum_mntm-012_api87.fap` | 87.1 |
+| Unleashed unlshd-097 | `music_studio_v3_0_unleashed_unlshd-097_api88.fap` | 88.30 |
 
 Die Datei kommt auf die SD-Karte nach `apps/Media/`, zum Beispiel mit qFlipper oder der Flipper-App fürs Handy.
 Nach einem Firmware-Update muss die App eventuell neu gebaut werden, sonst meldet der Flipper eine API-Abweichung.
@@ -147,7 +153,7 @@ Ebenfalls neu: `application.fam` nennt die Quelldateien ausdrücklich (`sources=
 
 ## Bedienung
 
-Die App hat acht Seiten (DRUMS → SYNTH → KIT → FX → LFO → SOUND → CHAOS → SETS). **Back kurz** wechselt zur nächsten Seite, **Back gedrückt halten** beendet die App.
+Die App hat neun Seiten (DRUMS → SYNTH → BASS → KIT → FX → LFO → SOUND → CHAOS → SETS). **Back kurz** wechselt zur nächsten Seite, **Back gedrückt halten** beendet die App.
 
 ### Seite DRUMS (Sequencer, 16 Schritte, 5 Spuren)
 
@@ -171,6 +177,27 @@ Die App hat acht Seiten (DRUMS → SYNTH → KIT → FX → LFO → SOUND → CH
 | ◀ / ▶ | Oktave tiefer / höher |
 | SHIFT (Shield) + ▲ / ▼ | Wellenform: Sinus, Rechteck, Säge, Dreieck |
 | SHIFT + Potis | Note, Oktave, Decay, Sustain (siehe *SHIFT-Potiebene*) |
+
+### Seite BASS (neu in 3.0)
+
+Balken = Tonhöhe, Linie dazwischen = Slide. Untere Reihe: Rahmen = Ton, gefüllt = Akzent, Punkt = Pause.
+
+| Taste | Schritte |
+| --- | --- |
+| ◀ / ▶ | Schritt wählen; über den Rand hinaus öffnet sich die Liste |
+| ▲ / ▼ | Ton ändern (leerer Schritt: Ton setzen) |
+| OK | weiterschalten: Ton → Akzent → Slide → beides → Pause (geht auch ohne Shield) |
+| OK halten | Start / Stop |
+| SHIFT + ▲ / ▼ | Akzent / Slide an und aus |
+| SHIFT + ◀ / ▶ | Oktave tiefer / höher |
+| SHIFT + OK | neue Acid-Linie |
+
+- **Liste:** *New acid line* erzeugt eine Linie im sichtbaren Pattern, *Previous line* tauscht mit der vorigen. *Key* verschiebt A und B gemeinsam.
+  Dazu Wave (Saw/Square), Cutoff, Resonance, Env mod, Decay, Accent, Drive, Level und Track (stumm). OK auf einem Wert führt zurück zu den Schritten.
+- **Potis auf dieser Seite:** Cutoff, Resonance, Env mod, Decay; mit SHIFT Accent, Drive, Level, BPM. Auf den anderen Seiten bleiben sie, was sie waren.
+- **Slide** gleitet ohne neuen Anschlag in den nächsten Schritt und wirkt nur, wenn dort ein Ton steht. Mehrere **Akzente** hintereinander öffnen das Filter immer weiter.
+- Der Bass läuft auch durch das Master-Filter und die Effekte. Klingt er dumpf, FILTER auf einer anderen Seite aufdrehen.
+- Die Bass-Spur wird nicht über MIDI gesendet und nicht live aufgenommen.
 
 ### Seite KIT (neu in 2.2)
 
@@ -377,8 +404,10 @@ Geprüft wurde bisher (Stand 05.11.2026, offizielle Firmware Commit 9981d9d4 vom
   Wertanzeige mit simulierten Potibewegungen (Testbuild), rund 40 s ohne Berührung keine Fehlanzeige. Alle Schritte aller Spuren plus LFO auf das Filter,
   Lautstärke 0: 12 s Protokoll ohne Unterlauf, Audio 29 % CPU. **Nicht geprüft:** Klang des LFO mit dem Ohr, Drehen an echten Potis, Momentum und Unleashed am Gerät.
 
-- **24.12.2026, App 2.9:** Alle drei Builds ohne Warnungen, `ufbt lint` ohne Befund. PC-Test: Presets gültig und ohne Übersteuerung (`presettest.c`),
-  ohne leise Schritte weiter bitgleich mit 2.7. **Am Gerät noch nicht getestet** (Seite SETS, Laden, Speichern, Undo).
+- **24.12.2026, App 3.0 (enthält 2.9):** Alle drei Builds ohne Warnungen, `ufbt lint` ohne Befund. PC-Tests: 20.000 erzeugte Linien gültig, Tonhöhe, Slide,
+  Akzent, Filter bei allen Extremwerten stabil, Pattern-Halt (`basstest.c`); Presets gültig (`presettest.c`); ohne Bass und leise Schritte bitgleich mit 2.7.
+  Am Flipper (Offiziell 1.5.1, mit Shield, stumm): BASS, SETS (Laden bei laufendem Pattern, Speichern, Überschreibschutz, Undo), Pattern-Halt und Schmelzszene bedient; alle Spuren, Bass, Delay und Drive
+  gleichzeitig ohne Unterlauf in zwei 12-s-Messfenstern, Audio ca. 23 % CPU, mindestens 19 KB Speicher frei. Klang nur gemessen, nicht gehört.
 
 **Noch nicht am Gerät geprüft:** Shield-Betrieb (Potis, Taster, LM386), CHAOS-Quellen und CPU-Last bei starkem Funkrauschen.
 Beim Test auf dem Gerät besonders auf Knacken (Pufferunterlauf, `ms_engine_underruns()`), CPU-Last

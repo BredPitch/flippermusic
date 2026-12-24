@@ -145,6 +145,20 @@ typedef struct {
     EnvStage stage;
 } SynthVoice;
 
+/* Bass nach Art der TB-303: ein Oszillator, 4-Pol-Tiefpass, abfallende Filter-Huellkurve, Akzent, Slide */
+typedef struct {
+    bool active;
+    bool on; /* Taste gehalten */
+    bool accent;
+    bool tie; /* Schritt gleitet in den naechsten */
+    uint32_t gate; /* Rest der Tondauer in Samples */
+    float ph, dt, dt_target;
+    float vca, amp; /* Lautstaerke: Verlauf und geglaetteter Wert (kein Knacken) */
+    float fenv; /* Filter-Huellkurve 1 -> 0 */
+    float acc_c; /* laedt sich bei Akzenten auf: mehrere hintereinander oeffnen das Filter immer weiter */
+    float s1, s2, s3, s4;
+} BassVoice;
+
 typedef struct {
     float atk_inc, dec_k, sus, rel_k;
     float glide_k; /* Anteil je Sample, um den die Tonhoehe zum Ziel gleitet */
@@ -186,6 +200,7 @@ struct MsEngine {
 
     DrumVoice drums[MS_DRUM_VOICES];
     SynthVoice syn[MS_SYNTH_VOICES];
+    BassVoice bass;
     uint32_t voice_age;
     float svf_ic1, svf_ic2, svf_a1, svf_a2, svf_a3;
     RenderCoeffs co; /* aus den Reglern berechnet, nur bei Aenderung neu */
@@ -612,6 +627,112 @@ static MS_HOT void
     *voice = v;
 }
 
+/* ------------------------------------------------------------------ Bass */
+#define BASS_HOLD 0x7FFFFFFFu /* Tondauer bis zum naechsten Schritt (Slide) */
+
+static void bass_note_on(MsEngine* e, uint8_t note, uint8_t flags, uint32_t gate) {
+    BassVoice* b = &e->bass;
+    const bool slide = b->tie && b->on; /* vorheriger Schritt gleitet hierher */
+    if(!b->active) memset(b, 0, sizeof(BassVoice));
+    b->dt_target = midi_to_hz(note) / SR;
+    b->accent = (flags & MsBassAccent) != 0;
+    b->tie = (flags & MsBassSlide) != 0;
+    b->gate = b->tie ? BASS_HOLD : gate;
+    if(!slide) {
+        b->dt = b->dt_target;
+        b->fenv = 1.0f;
+        b->vca = 1.0f;
+        if(b->accent) b->acc_c += (1.0f - b->acc_c) * 0.6f;
+    }
+    b->active = true;
+    b->on = true;
+}
+
+static void bass_note_off(MsEngine* e) {
+    e->bass.on = false;
+    e->bass.tie = false;
+}
+
+static MS_HOT void bass_mix(MsEngine* e, float* mix, size_t n) {
+    const MsParams* p = e->p;
+    BassVoice b = e->bass;
+    const float cut = (float)p->bass_cut / 127.0f, env = (float)p->bass_env / 127.0f,
+                dec = (float)p->bass_dec / 127.0f, acc = (float)p->bass_acc / 127.0f,
+                drv = (float)p->bass_drive / 127.0f;
+    const float level = (float)p->bass_level / 127.0f * 0.62f;
+    const float drive = 1.0f + drv * drv * 15.0f, make = 1.6f / (1.0f + 0.04f * drive);
+    const bool square = p->bass_wave != 0, dirty = p->bass_drive != 0;
+    /* 1 - 1/(tau * SR) statt exp(): bei diesen Zeiten auf 0,1 % gleich */
+    const float kf = 1.0f - 1.0f / ((b.accent ? 0.07f : 0.06f + dec * dec * 0.9f) * SR);
+    const float kv = 1.0f - 1.0f / (1.6f * SR), kc = 1.0f - 1.0f / (0.16f * SR);
+    const float ka = 1.0f / (0.0025f * SR), kg = 1.0f / (0.022f * SR);
+    const float acc_now = b.accent ? acc : 0.0f;
+    const float vol = 1.0f + 0.7f * acc_now;
+    float r = (float)p->bass_res / 127.0f + 0.08f * acc_now;
+    if(r > 1.0f) r = 1.0f;
+    const float k = 3.9f * r,
+                in = 1.0f + 0.45f * k; /* Resonanz nimmt Bass weg: teilweise ausgleichen */
+    while(n) {
+        size_t m = MIN(n, (size_t)16); /* Filter jede Millisekunde nachstellen */
+        if(b.on) m = MIN(m, b.gate);
+        const float oct = 4.8f * cut + env * (4.0f * b.fenv * (1.0f + 0.3f * acc_now) - 0.5f) +
+                          1.3f * acc * b.acc_c;
+        float fc = 120.0f * powf(2.0f, oct);
+        if(fc > 0.4f * SR) fc = 0.4f * SR;
+        const float g = ms_tanf(PI_F * fc / SR), q = 1.0f / (1.0f + g), G = g * q;
+        const float norm = 1.0f / (1.0f + k * G * G * G * G);
+        const float target = b.on ? vol : 0.0f;
+        for(size_t i = 0; i < m; i++) {
+            b.dt += (b.dt_target - b.dt) * kg;
+            const float ph = b.ph, dt = b.dt;
+            float x;
+            if(square) {
+                x = (ph < 0.5f) ? 0.8f : -0.8f;
+                x += 0.8f * poly_blep(ph, dt);
+                x -= 0.8f * poly_blep((ph < 0.5f) ? ph + 0.5f : ph - 0.5f, dt);
+            } else {
+                x = 2.0f * ph - 1.0f - poly_blep(ph, dt);
+            }
+            b.ph += dt;
+            if(b.ph >= 1.0f) b.ph -= 1.0f;
+            /* Kette aus vier Tiefpaessen mit Gegenkopplung, Eingang weich begrenzt */
+            const float fb = (((b.s1 * G + b.s2) * G + b.s3) * G + b.s4) * q;
+            float u = (x * in - k * fb) * norm;
+            if(u > 3.0f) u = 3.0f;
+            if(u < -3.0f) u = -3.0f;
+            u = u * (27.0f + u * u) / (27.0f + 9.0f * u * u);
+            float v = (u - b.s1) * G, y = v + b.s1;
+            b.s1 = y + v;
+            v = (y - b.s2) * G, y = v + b.s2;
+            b.s2 = y + v;
+            v = (y - b.s3) * G, y = v + b.s3;
+            b.s3 = y + v;
+            v = (y - b.s4) * G, y = v + b.s4;
+            b.s4 = y + v;
+            b.fenv *= kf;
+            b.vca *= kv;
+            b.acc_c *= kc;
+            b.amp += (target * b.vca - b.amp) * ka;
+            y *= b.amp;
+            if(dirty) {
+                y *= drive;
+                y = y / (1.0f + (y < 0.0f ? -y : y)) * make;
+            }
+            mix[i] += y * level;
+        }
+        mix += m;
+        n -= m;
+        if(b.on) {
+            if(b.gate != BASS_HOLD) b.gate -= m;
+            if(b.gate == 0) b.on = false;
+        } else if(b.amp < 0.0005f) {
+            b.active = false;
+            break;
+        }
+    }
+    e->bass = b;
+}
+
 /* ------------------------------------------------------------------ Sequencer */
 static uint32_t step_samples(uint8_t bpm) {
     if(bpm < MS_BPM_MIN) bpm = MS_BPM_MIN;
@@ -672,6 +793,7 @@ static void seq_stop(MsEngine* e) {
     e->step = -1;
     e->ext_run = false;
     e->ext_wait = false;
+    bass_note_off(e);
     synth_note_off(e, KEY_SEQ);
     midi_seq_off(e);
     midi_drums_off(e);
@@ -694,7 +816,10 @@ static MS_COLD void seq_do_step(MsEngine* e) {
         uint8_t cur = e->p->pat_mode;
         if(cur >= MsPatAB) {
             cur = e->ab_next;
-            e->ab_next ^= 1u;
+            /* wird gerade bearbeitet: dasselbe Pattern noch einmal (nicht beim allerersten Takt) */
+            if(e->p->pat_hold && e->step_abs != 0u && e->step_abs != UINT32_MAX)
+                cur = e->p->pat_playing & 1u;
+            e->ab_next = cur ^ 1u;
         }
         e->pat = &e->pats[cur & 1u];
         e->p->pat_playing = cur & 1u;
@@ -718,6 +843,11 @@ static MS_COLD void seq_do_step(MsEngine* e) {
         midi_note(e, e->p->midi_ch & 15u, note, true);
         e->seq_out = note;
     }
+    const uint8_t bn = e->pat->bass[s];
+    if(ms_bass_valid(bn) && !e->p->bass_mute)
+        bass_note_on(e, bn, e->pat->bflag[s], (e->step_len * 3u) / 5u);
+    else
+        bass_note_off(e);
 }
 
 /* ------------------------------------------------------------------ MIDI IN */
@@ -926,6 +1056,10 @@ static MS_COLD void handle_events(MsEngine* e) {
         case MsEvPreview:
             synth_note_on(e, ev.a, KEY_PREV, false, false);
             e->prev_gate = MS_SAMPLE_RATE / 5u; /* 200 ms */
+            break;
+        case MsEvBass:
+            e->bass.tie = false;
+            bass_note_on(e, ev.a, ev.b & MsBassAccent, MS_SAMPLE_RATE / 6u);
             break;
         case MsEvDrumsOff:
             for(size_t i = 0; i < MS_DRUM_VOICES; i++)
@@ -1355,6 +1489,10 @@ static MS_HOT void render_block(MsEngine* e, uint8_t* out, size_t n) {
         for(size_t v = 0; v < MS_SYNTH_VOICES; v++) {
             if(!e->syn[v].active) continue;
             synth_mix(e, &e->syn[v], &co->env, mix, m);
+            silent = false;
+        }
+        if(e->bass.active) {
+            bass_mix(e, mix, m);
             silent = false;
         }
         /* Stille: keine Stimme, Filter ausgeklungen, kein Delay/Crush -> Ruhepegel ohne Rechnen */

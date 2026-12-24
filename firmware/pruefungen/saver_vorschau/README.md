@@ -8,4 +8,4 @@ uv run --with pillow python vorschau.py [Zielordner]   # ohne Angabe: dieser Ord
 ```
 
 Ergebnis: `saver.gif` (32 s, läuft), `saver_stop.gif` (Stopp) und `saver_bogen.png` (Einzelbilder). Das Zzz ist nur angedeutet,
-weil die Flipper-Schrift am PC fehlt. Rechenzeit und Unterläufe lassen sich so nicht prüfen, das geht nur am Gerät.
+weil die Flipper-Schrift am PC fehlt. Der Smiley schmilzt ab 63 s: `vorschau 1 102000 62000` gibt nur die Bilder ab 62 s aus. Rechenzeit und Unterläufe lassen sich so nicht prüfen, das geht nur am Gerät.

@@ -5,6 +5,7 @@
  * Drum-Machine und Keyboard liegen deshalb richtig herum fuer ihn: Pads und Tastenvorderkanten zeigen nach
  * oben (zu ihm), tiefe Toene und Spur 1 liegen im Bild rechts, das Lauflicht laeuft von rechts nach links.
  * Wir sehen vorne die Rueckwand des Geraets. Alles folgt dem Sequencer; laeuft nichts, schlafen beide.
+ * Nach gut einer Minute waechst der Smiley von der rechten Box in die Bildmitte und schmilzt (melt).
  * Nur Ganzzahlen und wenige Zeichenbefehle, ca. 12 Bilder/s (siehe main.c).
  */
 #include "saver.h"
@@ -271,6 +272,150 @@ static void draw_panel(Canvas* c, const MsSaver* s) {
     }
 }
 
+/* ---------------------------------------------------------------- Schmelzender Acid-Smiley */
+/* Alle 6 Rundgaenge des Smileys steht er 0,5 s nach MELT_AT tanzend auf der rechten Box; bei Stopp schlaeft er dort */
+#define MELT_AT    63000u
+#define MELT_EVERY 81240u
+#define MELT_GROW  4000u /* waechst in die Mitte */
+#define MELT_FULL  20000u /* bis hier wird alles weicher und laenger */
+#define MELT_SINK  31000u /* ab hier sackt der Kopf in die Pfuetze */
+#define MELT_END   37000u
+#define MELT_R     22
+
+static int isqrt(int v) {
+    int r = 0;
+    while((r + 1) * (r + 1) <= v)
+        r++;
+    return r;
+}
+
+/* Verlauf a -> b, solange t von t0 bis t1 laeuft */
+static int ramp(uint32_t t, uint32_t t0, uint32_t t1, int a, int b) {
+    if(t <= t0) return a;
+    if(t >= t1) return b;
+    return a + (b - a) * (int)(t - t0) / (int)(t1 - t0);
+}
+
+/* weiche Welle -amp..amp aus Parabelboegen */
+static int wave(uint32_t t, uint32_t period, int amp) {
+    const int x = tri(t, period, 64); /* -64..64 */
+    const int y = x * (128 - (x < 0 ? -x : x)) / 64; /* an den Spitzen rund */
+    return (y * amp + (y < 0 ? -32 : 32)) / 64;
+}
+
+/* Zeit seit Beginn des Schmelzens oder -1 */
+static int32_t melt_time(uint32_t t) {
+    if(t < MELT_AT) return -1;
+    const uint32_t m = (t - MELT_AT) % MELT_EVERY;
+    return m < MELT_END ? (int32_t)m : -1;
+}
+
+static void melt(Canvas* c, uint32_t m, uint32_t beat_age, bool playing) {
+    /* Tropfen am Kinn: Mitte, halbe Breite, groesste Laenge ab Kopfrand, Verzoegerung in 1/8 s */
+    static const int8_t drip[6][4] = {
+        {-19, 3, 27, 0},
+        {-10, 3, 14, 10},
+        {-2, 2, 5, 30},
+        {6, 3, 18, 5},
+        {13, 2, 6, 24},
+        {20, 3, 22, 3}};
+    const int soft = ramp(m, 3000u, MELT_FULL, 0, 256); /* 0 = heil, 256 = geschmolzen */
+    const int sink = ramp(m, MELT_SINK, MELT_END - 1200u, 0, 256);
+    const int hop = (playing && m < MELT_SINK && beat_age < 150) ? 1 : 0;
+    const int cx = ramp(m, 0, MELT_GROW, SM_BOX_R, 64);
+    const int cy = ramp(m, 0, MELT_GROW, 10, 24) + hop + sink * 38 / 256;
+    const int rx = ramp(m, 0, MELT_GROW, 8, MELT_R) + soft * 2 / 256 + sink * 26 / 256;
+    int ry = ramp(m, 0, MELT_GROW, 8, MELT_R) - sink * 21 / 256;
+    if(ry < 1) ry = 1;
+
+    int len[6];
+    for(int k = 0; k < 6; k++) {
+        const uint32_t t0 = 3500u + (uint32_t)drip[k][3] * 125u;
+        len[k] = ramp(m, t0, MELT_FULL + 4000u, 0, drip[k][2]);
+        if(len[k] > 2) len[k] += tri(m + (uint32_t)k * 700u, 2600u, 1); /* zittert */
+        len[k] = len[k] * (256 - sink) / 256;
+    }
+    /* erst ein schwarzer Rand, dann der helle Kopf: spaltenweise von oben bis zum tiefsten Tropfen */
+    for(int pass = 0; pass < 2; pass++) {
+        canvas_set_color(c, pass ? ColorWhite : ColorBlack);
+        const int o = pass ? 0 : 2;
+        for(int dx = -rx - o; dx <= rx + o; dx++) {
+            const int ax = MIN(dx < 0 ? -dx : dx, rx);
+            const int h = ry * isqrt((rx * rx + rx - ax * ax) * 16) / (rx * 4 + 2);
+            int bottom = cy + h;
+            for(int k = 0; k < 6; k++) {
+                int d = dx - drip[k][0];
+                if(d < 0) d = -d;
+                const int w = drip[k][1];
+                if(len[k] < 1 || d > w + 1) continue;
+                /* rundes Ende; eine Spalte daneben kurzer Ansatz wie eine Kehle */
+                const int l = d > w ? len[k] / 5 : len[k] - (w - isqrt(w * w - d * d));
+                if(cy + h + l > bottom) bottom = cy + h + l;
+            }
+            const int top = cy - h - o;
+            canvas_draw_box(c, cx + dx, top, 1, (size_t)MAX(1, bottom + o - top + 1));
+        }
+    }
+    canvas_set_color(c, ColorWhite);
+    if(soft > 200 && sink < 200) { /* Tropfen loesen sich und fallen schneller werdend */
+        for(int k = 0; k < 3; k++) {
+            static const int8_t from[3] = {-11, 5, 12};
+            const int ph = (int)((m + (uint32_t)k * 900u) % 2700u) / 20; /* 0..134 */
+            const int y = cy + ry + 8 + k * 2 + ph * ph / 300;
+            if(ph < 90 && y < 66) {
+                canvas_draw_box(c, cx + from[k] - 1, y, 3, 3);
+                canvas_draw_box(c, cx + from[k], y - 3, 1, 3);
+            }
+        }
+    }
+    if(soft > 128) { /* Pfuetze: waechst, schlaegt Wellen und laeuft am Ende ab */
+        const int half =
+            (soft - 128) * 44 / 128 + sink * 16 / 256 - ramp(m, MELT_END - 1500u, MELT_END, 0, 62);
+        for(int dx = -half; dx <= half; dx++) {
+            const int edge = half - (dx < 0 ? -dx : dx);
+            const int y = 62 - (edge > 8) - (edge > 20 && ((dx + (int)(m / 160u)) & 15) < 7);
+            canvas_draw_box(c, 64 + dx, y, 1, (size_t)(64 - y));
+        }
+    }
+    if(ry < 9) return; /* Kopf ist zerflossen */
+
+    /* Gesicht, waechst mit dem Kopf mit */
+    canvas_set_color(c, ColorBlack);
+    const int eye_h = (ry * 5 / 9) + soft * 5 / 256, eye_w = MAX(1, ry / 7);
+    const int eye_y = cy - ry * 5 / 9;
+    for(int side = -1; side <= 1; side += 2) {
+        const int ex = cx + side * (rx * 3 / 10);
+        for(int j = 0; j < eye_h; j++) {
+            /* Oval; geschmolzen haengt die untere Haelfte schmal zur Seite */
+            const int v = 2 * j - eye_h + 1;
+            int w = eye_w * isqrt((eye_h * eye_h - v * v) * 16) / (eye_h * 4);
+            int bend = 0;
+            if(j > eye_h / 2) {
+                w -= (soft > 128 && w > 1) ? 1 : 0;
+                bend = soft * (j - eye_h / 2) / 3 / 256 +
+                       (soft > 160 ? tri(m + (uint32_t)j * 90u, 1800u, 1) : 0);
+            }
+            canvas_draw_box(c, ex - w + bend, eye_y + j, (size_t)(2 * w + 1), 1);
+        }
+    }
+    const int half = rx * 6 / 10, base = cy + ry * 2 / 10;
+    const int thick = ry > 14 ? 2 : 1;
+    int last = base;
+    for(int dx = -half; dx <= half; dx++) { /* Mund: Bogen, geschmolzen mit laufenden Wellen */
+        int y = base + (half * half - dx * dx) * (ry * 4 / 10) / (half * half);
+        y += wave((uint32_t)(dx + half) * 100u + m / 3u, 1000u, soft * 3 / 256);
+        const int from = dx == -half ? y : MIN(last, y), to = dx == -half ? y : MAX(last, y);
+        canvas_draw_box(c, cx + dx, from, 1, (size_t)(to - from + thick));
+        last = y;
+    }
+    if(ry > 14) /* Mundwinkel */
+        for(int side = -1; side <= 1; side += 2) {
+            const int x = cx + side * half;
+            canvas_draw_line(c, x - 2, base - 1 - side, x + 2, base - 1 + side);
+            canvas_draw_line(c, x - 2, base - side, x + 2, base + side);
+        }
+}
+
 /* ---------------------------------------------------------------- Szene */
 void ms_saver_draw(Canvas* c, MsSaver* s) {
     const uint32_t t = s->t;
@@ -302,7 +447,14 @@ void ms_saver_draw(Canvas* c, MsSaver* s) {
     draw_speaker(c, SPK_L, kick_age);
     draw_speaker(c, SPK_R, kick_age);
 
-    const int sm_x = smiley(c, s);
+    const int32_t mt = melt_time(t);
+    if(mt >= (int32_t)MELT_GROW && mt < (int32_t)(MELT_END - 1000u)) {
+        melt(
+            c, (uint32_t)mt, beat_age, s->playing); /* Buehne ist frei: Delfin und Pult pausieren */
+        canvas_set_color(c, ColorBlack);
+        return;
+    }
+    const int sm_x = mt < 0 ? smiley(c, s) : SM_BOX_R;
 
     /* Delfin: taucht zu Beginn hinter dem Pult auf, wippt und wiegt sich im Takt, schlaeft bei Stopp */
     int dx = 38, dy = 13;
@@ -384,5 +536,8 @@ void ms_saver_draw(Canvas* c, MsSaver* s) {
         canvas_draw_str(c, dx + 40 + (int)ph * 2, 18 - (int)ph * 2, "z");
         if(ph > 2) canvas_draw_str(c, dx + 46 + (int)ph, 12 - (int)ph, "Z");
     }
+    if(mt >= 0)
+        melt(
+            c, (uint32_t)mt, beat_age, s->playing); /* waechst vor der Szene heran bzw. laeuft ab */
     canvas_set_color(c, ColorBlack);
 }

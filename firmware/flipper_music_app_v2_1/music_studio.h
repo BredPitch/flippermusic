@@ -143,6 +143,12 @@ typedef struct {
     volatile bool lfo_sync; /* true: Rate im Takt, false: Rate in Hz */
     volatile uint8_t lfo_rate; /* 0..127, siehe ms_lfo_hz bzw. MS_LFO_RATES */
     volatile uint8_t lfo_depth; /* 0..127, 0 = aus */
+    /* BASS (App 3.0): eigene Stimme nach Art der TB-303, alle Werte 0..127 */
+    volatile uint8_t bass_wave; /* 0 = Saegezahn, 1 = Rechteck */
+    volatile uint8_t bass_cut, bass_res, bass_env, bass_dec, bass_acc, bass_drive, bass_level;
+    volatile bool bass_mute;
+    volatile uint8_t bass_key; /* Grundton des Generators, MIDI-Note 24..47 */
+    volatile bool pat_hold; /* A+B: laufendes Pattern wiederholen, solange es bearbeitet wird */
 } MsParams;
 
 /* Rate ohne Takt: 0,1 ... 12,8 Hz */
@@ -189,12 +195,23 @@ enum {
     MsStepSoft, /* leise, Ghost Note (App 2.9) */
 };
 
+/* Bass-Schritt: Merkmale */
+enum {
+    MsBassAccent = 1, /* lauter, Filter oeffnet weiter */
+    MsBassSlide = 2, /* gleitet ohne neuen Anschlag in den naechsten Schritt */
+};
+#define MS_BASS_MIN 24 /* C1 */
+#define MS_BASS_MAX 72 /* C5 */
+
 typedef struct {
     volatile uint8_t steps[MS_TRACKS - 1][MS_STEPS]; /* Drum-Spuren: MsStepOff/On/Soft */
     volatile uint8_t notes[MS_STEPS]; /* Synth-Spur: MIDI-Note oder MS_NO_NOTE */
     /* Chaos-Zufall: Aenderungen liegen als Ueberlagerung ueber dem Pattern, das Original bleibt erhalten */
     volatile bool flip[MS_TRACKS - 1][MS_STEPS]; /* Drum-Schritt umgedreht */
     volatile uint8_t chaos_notes[MS_STEPS]; /* Ersatznote, MS_NO_NOTE = keine, MS_REST = Pause */
+    /* BASS (App 3.0): Note MS_BASS_MIN..MS_BASS_MAX oder MS_NO_NOTE, dazu MsBassAccent / MsBassSlide */
+    volatile uint8_t bass[MS_STEPS];
+    volatile uint8_t bflag[MS_STEPS];
 } MsPattern;
 
 #define MS_REST 0xFE
@@ -218,6 +235,10 @@ static inline uint8_t ms_note_heard(const MsPattern* pat, const MsParams* p, uin
     return p->mute[MS_TRACK_SYN] ? MS_NO_NOTE : ms_step_note(pat, p, s);
 }
 
+static inline bool ms_bass_valid(uint8_t note) {
+    return note >= MS_BASS_MIN && note <= MS_BASS_MAX;
+}
+
 /* Ereignisse UI -> Audio-Engine */
 typedef enum {
     MsEvNoteOn,
@@ -227,6 +248,7 @@ typedef enum {
     MsEvStop,
     MsEvDrumsOff, /* alle Drum-Stimmen sofort aus (vor dem Austausch eines Samples) */
     MsEvPreview, /* Note a kurz anspielen (Schritt-Note bearbeiten) */
+    MsEvBass, /* Bass-Note a mit Merkmalen b kurz anspielen */
 } MsEventType;
 
 typedef struct {
@@ -266,7 +288,16 @@ bool ms_midi_receive(MsMidi* midi, uint8_t* b, uint32_t* pos);
 void ms_midi_isr(MsMidi* midi, uint32_t play_pos);
 void ms_midi_stats(MsMidi* midi, uint32_t* rx_bytes, uint32_t* rx_errors, uint32_t* tx_dropped);
 
+/* bass.c: neue Acid-Linie in pat schreiben (gleicher seed -> gleiche Linie) */
+void ms_bass_generate(MsPattern* pat, uint8_t key, uint32_t seed);
+
 /* presets.c */
+typedef struct {
+    uint8_t notes[2][MS_STEPS]; /* 0 = keine */
+    char flags[2][MS_STEPS + 1]; /* 'a' Akzent, 's' Slide, 'b' beides, '.' nichts */
+    uint8_t wave, cut, res, env, dec, acc, drive, level;
+} MsBassPreset;
+
 typedef struct {
     char name[12];
     char drums[2][MS_TRACKS - 1][MS_STEPS + 1]; /* Pattern A/B: 'X' normal, 'o' leise, '.' Pause */
@@ -276,6 +307,7 @@ typedef struct {
     uint8_t bpm, swing, filter, resonance, attack, release, decay, sustain, wave;
     uint8_t envmod, glide, drive, dly_time, dly_fb, dly_mix;
     uint8_t lfo_rate, lfo_depth, lfo_wave; /* immer auf das Filter, im Takt */
+    const MsBassPreset* bass; /* NULL = Bass-Spur leer */
 } MsPreset;
 uint8_t ms_preset_count(void);
 const MsPreset* ms_preset_get(uint8_t i);
