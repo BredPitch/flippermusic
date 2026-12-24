@@ -36,6 +36,12 @@ uvx --from ziglang python -m ziglang cc -O2 -I. miditest.c -lm -o miditest.exe &
 uvx --from ziglang python -m ziglang cc -O2 -I. lfotest.c -lm -o lfotest.exe && ./lfotest.exe
 ```
 
+`presettest` (App 2.9): prüft die Preset-Tabelle, misst Pegel und Balance und schreibt mit Zielordner je Preset eine WAV-Datei.
+
+```bash
+uvx --from ziglang python -m ziglang cc -O2 -I. presettest.c -lm -o presettest.exe && ./presettest.exe [Ordner]
+```
+
 `gleichtest` (ab App 2.7) beweist, dass ein Umbau der Audio-Engine den Klang nicht verändert: 400 zufällige Einstellungen mit je
 6 Sekunden, dabei werden laufend Regler gedreht, Drums angeschlagen und Start/Stop gedrückt. Ausgegeben wird je Lauf eine Prüfsumme über
 Audio, MIDI und Sequencer-Stand. Einmal mit der neuen, einmal mit einer alten `audio_engine.c` übersetzen und die Ausgaben vergleichen:

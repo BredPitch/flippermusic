@@ -225,6 +225,13 @@ Bericht: `hardware/fertigung/LEITERPLATTEN_ANBIETER.md`
 - **Geprüft:** siehe App-README (Gerätetest 24.12.2026). **Offen:** LFO anhören, echte Potis drehen, Momentum/Unleashed am Gerät;
   gedruckte Anleitung (`kit_docs/manual_en.html`) steht noch auf App 2.3; Katalogbilder um die LFO-Seite ergänzen, `commit_sha` im Manifest setzen.
 
+### 2.18 Presets, Speicherplätze, leise Schritte (24.12.2026, App 2.9)
+- **Wunsch des Nutzers:** Sitzung mit Einstellungen speichern, Presets mit fertigen Grooves (Techno, House, Hip-Hop, Dub ...), dazu recherchieren.
+- Seite SETS: 10 Presets (`presets.c`), 8 Plätze, Undo vor jedem Laden. Grooves nach Tutorials, Quellen in der App-README.
+- Leise Schritte ergänzt, weil Ghost Notes in fast allen Quellen vorkommen und die App nur an/aus kannte.
+- Das Filter liegt auch auf den Drums, deshalb bleibt es in den Presets weit offen; Delay 3/16 nur ab 86 BPM (Puffer).
+- **Geprüft:** PC-Tests. **Offen:** Gerätetest, Presets anhören und nach Gehör abstimmen.
+
 ---
 
 ## 3. Aktueller Stand (was gilt)
@@ -234,7 +241,7 @@ Bericht: `hardware/fertigung/LEITERPLATTEN_ANBIETER.md`
 | Platine | **Rev 2.5**, 70 × 56 mm | `hardware/music_shield_v2_5/` |
 | Zubehör | **Theremin-Add-on Rev 1.0**, 70 × 38 mm | `hardware/theremin_addon/` |
 | Fertigungsdaten | `music_shield_rev2_5_gerber.zip`, `theremin_addon_rev1_0_gerber.zip` | `hardware/fertigung/` |
-| App | **Music Studio 2.8** (DRUMS, SYNTH, KIT, FX, LFO, SOUND, CHAOS, MIDI über J3, Pad-Modus, Sitzung speichern) | `firmware/flipper_music_app_v2_1/` |
+| App | **Music Studio 2.9** (DRUMS, SYNTH, KIT, FX, LFO, SOUND, CHAOS, SETS, MIDI über J3, Pad-Modus, Sitzung speichern) | `firmware/flipper_music_app_v2_1/` |
 | MIDI-Kabel | Bauteile im Kabel, steckt auf J3 | `hardware/midi_kabel/` |
 | Emulator | Klanglabor (App 2.1 als WebAssembly) | `hardware/web/klanglabor.html` |
 | Archiv | Rev 1.x, 2.2, 2.3, 2.4, CHAOS-/THEREMIN-Vorschläge, App 1 und 2.0 | übrige Ordner |

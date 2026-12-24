@@ -1,3 +1,6 @@
+v2.9:
+SETS page: ten ready-made grooves from techno to dub and eight slots for your own sets, with undo. Soft steps (ghost notes): hold SHIFT and press down on a drum step. SHIFT + Back goes to the previous page
+
 v2.8:
 LFO page: modulate filter, pitch or volume, tempo-synced or free. Turning a knob now shows its name and value on every page. Mute single tracks: move left from step 1 to the track letter and press OK
 

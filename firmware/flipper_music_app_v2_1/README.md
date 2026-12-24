@@ -1,4 +1,10 @@
-# Music Studio 2.8 für Flipper Zero (mit Chaos-Modus und MIDI)
+# Music Studio 2.9 für Flipper Zero (mit Chaos-Modus und MIDI)
+
+> **Neu in 2.9 (24.12.2026): Presets, Speicherplätze, leise Schritte**
+> - **Seite SETS:** 10 fertige Grooves (Techno, Acid, House, Deep House, Hip-Hop, Trap, Dub, Dub Techno, UK Garage, Drum+Bass) und
+>   8 eigene Speicherplätze für Pattern A/B samt Klang, Effekten, LFO, Mute und Samples. Vor jedem Laden sichert die App den alten Stand (*Undo*).
+> - **Leise Schritte (Ghost Notes):** DRUMS, SHIFT + ▼ setzt den Schritt leise, SHIFT + ▲ normal. Halb hohes Kästchen, 40 % Pegel, MIDI-Anschlag 45.
+> - **SHIFT + Back** geht eine Seite zurück; von DRUMS aus liegt SETS damit direkt daneben.
 
 > **Neu in 2.8 (24.12.2026): LFO, Wertanzeige, Spuren stummschalten**
 > - **LFO** (neue Seite LFO): bewegt Filter, Tonhöhe des Synths oder Lautstärke, im Takt (4 Takte … 1/16) oder frei (0,1–12,8 Hz).
@@ -118,9 +124,9 @@ Vorher startete sie immer mit *Ausgabe: Shield* und blieb ohne Shield stumm (Bef
 
 | Firmware | Datei | API |
 |---|---|---|
-| Offiziell 1.5.1 | `music_studio_v2_8_official_fw1.5.1_api88.fap` | 88.2 |
-| Momentum mntm-012 | `music_studio_v2_8_momentum_mntm-012_api87.fap` | 87.1 |
-| Unleashed unlshd-097 | `music_studio_v2_8_unleashed_unlshd-097_api88.fap` | 88.30 |
+| Offiziell 1.5.1 | `music_studio_v2_9_official_fw1.5.1_api88.fap` | 88.2 |
+| Momentum mntm-012 | `music_studio_v2_9_momentum_mntm-012_api87.fap` | 87.1 |
+| Unleashed unlshd-097 | `music_studio_v2_9_unleashed_unlshd-097_api88.fap` | 88.30 |
 
 Die Datei kommt auf die SD-Karte nach `apps/Media/`, zum Beispiel mit qFlipper oder der Flipper-App fürs Handy.
 Nach einem Firmware-Update muss die App eventuell neu gebaut werden, sonst meldet der Flipper eine API-Abweichung.
@@ -141,7 +147,7 @@ Ebenfalls neu: `application.fam` nennt die Quelldateien ausdrücklich (`sources=
 
 ## Bedienung
 
-Die App hat sieben Seiten (DRUMS → SYNTH → KIT → FX → LFO → SOUND → CHAOS). **Back kurz** wechselt zur nächsten Seite, **Back gedrückt halten** beendet die App.
+Die App hat acht Seiten (DRUMS → SYNTH → KIT → FX → LFO → SOUND → CHAOS → SETS). **Back kurz** wechselt zur nächsten Seite, **Back gedrückt halten** beendet die App.
 
 ### Seite DRUMS (Sequencer, 16 Schritte, 5 Spuren)
 
@@ -154,6 +160,7 @@ Die App hat sieben Seiten (DRUMS → SYNTH → KIT → FX → LFO → SOUND → 
 | OK halten | Start / Stop |
 | SHIFT (Shield) + ◀ / ▶ | Tempo −/+ 5 BPM |
 | SHIFT (Shield) + OK | Spur leeren |
+| SHIFT (Shield) + ▲ / ▼ | Drum-Spur: Schritt normal / leise. Synth-Spur: Note des Schritts |
 
 ### Seite SYNTH (live spielen)
 
@@ -249,6 +256,34 @@ Ohne Shield auf *Potis: aus* stellen, dann lassen sich Filter, Resonanz, Attack 
 Chaos aus lässt die Zufallsänderungen liegen (beim nächsten Chaos an geht es dort weiter).
 **SHIFT + CHAOS** auf dem Shield ist der Notaus: Chaos aus und Zufall verworfen.
 
+### Seite SETS (neu in 2.9)
+
+◀ / ▶ wechselt zwischen *PRESETS* und *MY SETS*, ▲ / ▼ wählt.
+
+| Taste | PRESETS | MY SETS |
+| --- | --- | --- |
+| OK | laden (auch während das Pattern läuft) | Platz laden; *Undo* holt den Stand vor dem letzten Laden zurück |
+| OK halten | Start / Stop | in Platz 1–8 speichern. Ist der Platz belegt: innerhalb von 4 s noch einmal halten |
+
+- Geladene Klangwerte gelten, bis ein Poti bewegt wird. Lautstärke, MIDI, Licht und Bildschirmschoner ändern sich beim Laden nicht.
+- Presets schalten auf die eingebauten Drums und auf Pattern A+B. Ein gespeicherter Platz heißt wie das Preset, aus dem er entstanden ist.
+- Dateien: `apps_data/music_studio/set1.mss` … `set8.mss`, `set0.mss` = Undo. Beim Beenden speichert die App weiterhin `session.mss`.
+
+**Quellen der Grooves.** Tempo, Swing und Grundfiguren folgen diesen Anleitungen; Basslinien, Klangeinstellungen und Details der Ghost Notes sind eigene.
+Acid ist ohne Quelle entstanden.
+
+| Stil | Übernommen | Quelle |
+| --- | --- | --- |
+| Techno | 131 BPM, Ghost-Kick vor Schlag 2 und 4, Offbeat-Hat über Sechzehnteln, leise Claps | [Attack: Rolling Techno](https://www.attackmagazine.com/technique/beat-dissected/rolling-techno/) |
+| House | 124 BPM, Hats auf geraden Sechzehnteln, Swing 52–56 % | [Beat Kitchen](https://beatkitchen.io/guides/electronic-music/03-drum-programming/), [Attack: Chicago House](https://www.attackmagazine.com/technique/beat-dissected/80s-style-chicago-house/) |
+| Deep House | 120–125 BPM, leise Kicks, Akkord auf dem ersten Offbeat | [Attack: Dusted Deep House](https://www.attackmagazine.com/technique/beat-dissected/dusted-deep-house/) |
+| Hip-Hop | 88 BPM, leisere Kick auf Schritt 8, Snare 5/13, leise Snare am Ende | [Native Instruments](https://www.native-instruments.com/blogs/blog/hip-hop-drums-101), [NI: drum patterns](https://www.native-instruments.com/blogs/blog/drum-patterns) |
+| Trap | 140 BPM halftime, Clap auf Schlag 3 | [Beat Kitchen](https://beatkitchen.io/guides/electronic-music/03-drum-programming/), [MusicRadar](https://www.musicradar.com/how-to/how-to-program-6-classic-hip-hop-trap-and-grime-beats) |
+| Dub | A = One Drop, B = Steppers | [MusicRadar](https://www.musicradar.com/how-to/how-to-program-a-typical-one-drop-reggae-beat-and-add-fills), [Wikipedia](https://en.wikipedia.org/wiki/One_drop_rhythm) |
+| Dub Techno | gerade, Bewegung aus Echo in punktierten Achteln (Tempo eigene Wahl, die Quelle nennt 145) | [Attack: Basic Channel](https://www.attackmagazine.com/technique/beat-dissected/basic-channel-style-dub-techno/) |
+| UK Garage | 124–132 BPM, Kick auf 1 und Schritt 11, starker Swing | [Attack: UK Garage](https://www.attackmagazine.com/technique/beat-dissected/uk-garage/) |
+| Drum+Bass | 174 BPM, Kick 1/11, Snare 5/13, leise Zwischenschläge | [MusicRadar](https://www.musicradar.com/how-to/how-to-program-6-different-jungle-and-drum-n-bass-grooves), [NI](https://www.native-instruments.com/blogs/blog/drum-patterns) |
+
 ### Shield-Bedienelemente
 
 | Element | Funktion |
@@ -341,6 +376,9 @@ Geprüft wurde bisher (Stand 05.11.2026, offizielle Firmware Commit 9981d9d4 vom
   LFO und Mute in `lfotest.c`. Am Gerät (Offiziell 1.5.1, mit Shield): Sitzung aus 2.7 geladen, DRUMS mit Mute und LFO-Seite per Bildschirmfoto,
   Wertanzeige mit simulierten Potibewegungen (Testbuild), rund 40 s ohne Berührung keine Fehlanzeige. Alle Schritte aller Spuren plus LFO auf das Filter,
   Lautstärke 0: 12 s Protokoll ohne Unterlauf, Audio 29 % CPU. **Nicht geprüft:** Klang des LFO mit dem Ohr, Drehen an echten Potis, Momentum und Unleashed am Gerät.
+
+- **24.12.2026, App 2.9:** Alle drei Builds ohne Warnungen, `ufbt lint` ohne Befund. PC-Test: Presets gültig und ohne Übersteuerung (`presettest.c`),
+  ohne leise Schritte weiter bitgleich mit 2.7. **Am Gerät noch nicht getestet** (Seite SETS, Laden, Speichern, Undo).
 
 **Noch nicht am Gerät geprüft:** Shield-Betrieb (Potis, Taster, LM386), CHAOS-Quellen und CPU-Last bei starkem Funkrauschen.
 Beim Test auf dem Gerät besonders auf Knacken (Pufferunterlauf, `ms_engine_underruns()`), CPU-Last

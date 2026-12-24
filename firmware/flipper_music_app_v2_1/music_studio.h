@@ -182,8 +182,15 @@ enum {
 #define MS_SMP_MAX_LEN MS_SAMPLE_RATE /* hoechstens 1 s je Sample */
 #define MS_SMP_BUDGET  (40u * 1024u) /* Speicher fuer alle Samples zusammen */
 
+/* Drum-Schritt */
+enum {
+    MsStepOff,
+    MsStepOn,
+    MsStepSoft, /* leise, Ghost Note (App 2.9) */
+};
+
 typedef struct {
-    volatile bool steps[MS_TRACKS - 1][MS_STEPS]; /* Drum-Spuren */
+    volatile uint8_t steps[MS_TRACKS - 1][MS_STEPS]; /* Drum-Spuren: MsStepOff/On/Soft */
     volatile uint8_t notes[MS_STEPS]; /* Synth-Spur: MIDI-Note oder MS_NO_NOTE */
     /* Chaos-Zufall: Aenderungen liegen als Ueberlagerung ueber dem Pattern, das Original bleibt erhalten */
     volatile bool flip[MS_TRACKS - 1][MS_STEPS]; /* Drum-Schritt umgedreht */
@@ -194,7 +201,7 @@ typedef struct {
 
 /* Schritt so, wie er gerade gespielt wird (mit Chaos-Ueberlagerung) */
 static inline bool ms_step_on(const MsPattern* pat, const MsParams* p, uint8_t t, uint8_t s) {
-    const bool on = pat->steps[t][s];
+    const bool on = pat->steps[t][s] != MsStepOff;
     return (p->chaos_on && p->chaos_random) ? (on != pat->flip[t][s]) : on;
 }
 static inline uint8_t ms_step_note(const MsPattern* pat, const MsParams* p, uint8_t s) {
@@ -258,6 +265,21 @@ bool ms_midi_receive(MsMidi* midi, uint8_t* b, uint32_t* pos);
 /* Audio-Interrupt, einmal je Sample */
 void ms_midi_isr(MsMidi* midi, uint32_t play_pos);
 void ms_midi_stats(MsMidi* midi, uint32_t* rx_bytes, uint32_t* rx_errors, uint32_t* tx_dropped);
+
+/* presets.c */
+typedef struct {
+    char name[12];
+    char drums[2][MS_TRACKS - 1][MS_STEPS + 1]; /* Pattern A/B: 'X' normal, 'o' leise, '.' Pause */
+    uint8_t notes[2][MS_STEPS]; /* 0 = keine */
+    int8_t tune[MS_TRACKS - 1];
+    uint8_t ddecay[MS_TRACKS - 1];
+    uint8_t bpm, swing, filter, resonance, attack, release, decay, sustain, wave;
+    uint8_t envmod, glide, drive, dly_time, dly_fb, dly_mix;
+    uint8_t lfo_rate, lfo_depth, lfo_wave; /* immer auf das Filter, im Takt */
+} MsPreset;
+uint8_t ms_preset_count(void);
+const MsPreset* ms_preset_get(uint8_t i);
+void ms_preset_apply(const MsPreset* s, MsParams* p, MsPattern pats[2]);
 
 /* audio_engine.c */
 MsEngine* ms_engine_alloc(

@@ -1,13 +1,14 @@
 /**
  * Music Studio - Bedienung und Anzeige
  *
- * Seiten (Back kurz = naechste Seite, Back halten = beenden):
+ * Seiten (Back kurz = naechste Seite, mit SHIFT vorige, Back halten = beenden):
  *   DRUMS  - Sequencer: </> Schritt, ^/v Spur, OK Schritt setzen, OK halten Start/Stop
  *            links neben Schritt 1 liegt der Spurbuchstabe: OK schaltet dort die Spur stumm
  *   SYNTH  - OK halten = Ton, ^/v Halbton, </> Oktave
  *   KIT    - je Drum-Spur Tune, Decay und Klangquelle (eingebaut oder WAV-Sample von der SD-Karte)
  *   FX     - Delay (taktsynchron, Feedback), Drive, Crush, Swing, Glide, Env-Mod
  *   LFO    - langsame Schwingung auf Filter, Tonhoehe oder Lautstaerke, im Takt oder frei
+ *   SETS   - Presets und 8 Speicherplaetze (</> wechselt die Liste), OK laden, OK halten speichern
  *   SOUND  - Einstellungen: ^/v Eintrag, </> Wert
  *   CHAOS  - Chaos-Modus: Quellen und Effekte waehlen, Pegelanzeige IR/Funk
  * SHIFT gehalten: die 4 Potis steuern eine zweite Ebene je Seite (Anzeige unten). Ein Poti
@@ -31,6 +32,8 @@
 
 #define SAMPLE_DIR   EXT_PATH("apps_data/music_studio/samples")
 #define SESSION_PATH EXT_PATH("apps_data/music_studio/session.mss")
+#define SET_PATH     EXT_PATH("apps_data/music_studio/set%u.mss") /* 0 = Stand vor dem letzten Laden */
+#define SET_SLOTS    9 /* 0 = Undo, 1..8 */
 
 typedef enum {
     PageDrums,
@@ -40,6 +43,7 @@ typedef enum {
     PageLfo,
     PageSound,
     PageChaos,
+    PageSets,
     PageCount,
 } Page;
 
@@ -115,6 +119,20 @@ typedef enum {
 static const uint8_t saver_secs[] = {0, 5, 15, 30, 60};
 #define SAVER_OPTS (sizeof(saver_secs) / sizeof(saver_secs[0]))
 
+/* Was die Seite SETS von einem Speicherplatz anzeigt */
+typedef struct {
+    bool used;
+    uint8_t bpm;
+    char name[12];
+} SetInfo;
+
+typedef enum {
+    SetReqNone,
+    SetReqPreset,
+    SetReqLoad,
+    SetReqSave,
+} SetReq;
+
 typedef struct {
     Gui* gui;
     ViewPort* view_port;
@@ -180,6 +198,14 @@ typedef struct {
     /* FX / KIT */
     uint8_t fx_sel;
     uint8_t lfo_sel;
+    /* SETS */
+    bool set_slots; /* Liste: false = Presets, true = Speicherplaetze */
+    uint8_t set_sel[2]; /* Auswahl je Liste */
+    char set_name[12]; /* woher das aktuelle Set stammt */
+    SetInfo set_info[SET_SLOTS];
+    uint8_t set_req; /* SetReq: Dateizugriff erledigt die Hauptschleife */
+    uint8_t set_req_i;
+    uint32_t set_confirm; /* belegten Platz ueberschreiben: zweites Halten bis zu diesem Zeitpunkt */
     uint8_t kit_row;
     uint8_t kit_col;
     int8_t kit_load; /* Spur, fuer die der Dateidialog geoeffnet werden soll, -1 = keiner */
@@ -375,7 +401,10 @@ static void chaos_keep(App* app) {
         MsPattern* pat = &app->pats[k];
         for(uint8_t t = 0; t < MS_TRACK_SYN; t++)
             for(uint8_t i = 0; i < MS_STEPS; i++)
-                pat->steps[t][i] = ms_step_on(pat, &app->params, t, i);
+                if(!ms_step_on(pat, &app->params, t, i))
+                    pat->steps[t][i] = MsStepOff;
+                else if(!pat->steps[t][i])
+                    pat->steps[t][i] = MsStepOn; /* leise Schritte bleiben leise */
         for(uint8_t i = 0; i < MS_STEPS; i++)
             pat->notes[i] = ms_step_note(pat, &app->params, i);
     }
@@ -501,6 +530,11 @@ static void input_drums(App* app, const InputEvent* ev) {
         app->cursor_track == MS_TRACK_SYN && !app->cursor_head) {
         step_note_change(
             app, ev->key == InputKeyUp ? 1 : -1); /* SHIFT + hoch/runter: Note dieses Schritts */
+    } else if(
+        (ev->key == InputKeyUp || ev->key == InputKeyDown) && is_step(ev) && shift &&
+        !app->cursor_head) { /* SHIFT + hoch/runter auf einer Drum-Spur: Schritt normal/leise */
+        PAT(app)->steps[app->cursor_track][app->cursor_step] = ev->key == InputKeyUp ? MsStepOn :
+                                                                                       MsStepSoft;
     } else if(ev->key == InputKeyUp && is_step(ev)) {
         app->cursor_track = (app->cursor_track + MS_TRACKS - 1) % MS_TRACKS;
     } else if(ev->key == InputKeyDown && is_step(ev)) {
@@ -528,7 +562,7 @@ static void input_drums(App* app, const InputEvent* ev) {
         } else if(app->rec && ms_engine_is_playing(app->engine)) {
             /* schon beim Druck aufgenommen */
         } else if(t < MS_TRACK_SYN) {
-            PAT(app)->steps[t][s] = !PAT(app)->steps[t][s];
+            PAT(app)->steps[t][s] = PAT(app)->steps[t][s] ? MsStepOff : MsStepOn;
             if(PAT(app)->steps[t][s]) ms_engine_send(app->engine, MsEvDrum, t, 0);
         } else {
             PAT(app)->notes[s] = (PAT(app)->notes[s] == MS_NO_NOTE) ? app->note : MS_NO_NOTE;
@@ -904,6 +938,45 @@ static void input_kit(App* app, const InputEvent* ev) {
     }
 }
 
+/* ------------------------------------------------------------------ SETS: Presets und Speicherplaetze */
+static void input_sets(App* app, const InputEvent* ev) {
+    uint8_t* sel = &app->set_sel[app->set_slots];
+    const uint8_t count = app->set_slots ? SET_SLOTS : ms_preset_count();
+    if(ev->key != InputKeyOk) {
+        if(!is_step(ev)) return;
+        app->set_confirm = 0;
+        if(ev->key == InputKeyUp) *sel = (*sel + count - 1) % count;
+        if(ev->key == InputKeyDown) *sel = (*sel + 1) % count;
+        if((ev->key == InputKeyLeft || ev->key == InputKeyRight) && ev->type == InputTypeShort)
+            app->set_slots = !app->set_slots;
+        return;
+    }
+    if(ev->type == InputTypeShort) {
+        app->set_confirm = 0;
+        if(app->set_slots && !app->set_info[*sel].used) {
+            toast(app, *sel ? "Empty: hold OK to save" : "Nothing to undo");
+            return;
+        }
+        app->set_req_i = *sel;
+        app->set_req = app->set_slots ? SetReqLoad : SetReqPreset;
+    } else if(ev->type == InputTypeLong) {
+        if(!app->set_slots) {
+            toggle_play(app);
+        } else if(*sel == 0) {
+            toast(app, "Choose slot 1 to 8");
+        } else if(
+            app->set_info[*sel].used &&
+            (!app->set_confirm || (int32_t)(app->set_confirm - furi_get_tick()) < 0)) {
+            app->set_confirm = furi_get_tick() + furi_ms_to_ticks(4000);
+            toast(app, "Hold again to overwrite");
+        } else {
+            app->set_confirm = 0;
+            app->set_req_i = *sel;
+            app->set_req = SetReqSave;
+        }
+    }
+}
+
 static void handle_input(App* app, const InputEvent* ev) {
     app->ui_dirty = true;
     app->knob_until = 0; /* Seite, Spur oder Eintrag kann wechseln */
@@ -926,7 +999,8 @@ static void handle_input(App* app, const InputEvent* ev) {
                 app->note_held = false;
                 ms_engine_send(app->engine, MsEvNoteOff, 0, 0);
             }
-            app->page = (Page)((app->page + 1) % PageCount);
+            app->page = (Page)((app->page + (app->shift_shield ? PageCount - 1 : 1)) % PageCount);
+            app->set_confirm = 0;
         }
         return;
     }
@@ -948,6 +1022,9 @@ static void handle_input(App* app, const InputEvent* ev) {
         break;
     case PageSound:
         input_sound(app, ev);
+        break;
+    case PageSets:
+        input_sets(app, ev);
         break;
     default:
         input_chaos(app, ev);
@@ -1012,6 +1089,8 @@ static void shift_pot(App* app, uint8_t i, uint8_t v) {
         if(i == 2) p->sustain = v;
         if(i == 3) p->glide = v;
         break;
+    case PageSets:
+        break;
     default:
         if(i == 0) p->chaos_depth = v;
         break;
@@ -1042,6 +1121,8 @@ static void shift_labels(App* app, const char* l[4]) {
         break;
     case PageSound:
         l[0] = "Volume", l[1] = "Decay", l[2] = "Sustain", l[3] = "Glide";
+        break;
+    case PageSets:
         break;
     default:
         l[0] = "Amount";
@@ -1222,7 +1303,8 @@ static void poll_shield(App* app) {
     }
     app->shift_ctx = ctx;
     for(size_t i = 0; i < 4; i++) {
-        if(!app->pot_caught[i] && ms_abs((int)pots[i] - (int)app->pot_ref[i]) >= 4) {
+        if(!app->pot_caught[i] && ms_abs((int)pots[i] - (int)app->pot_ref[i]) >=
+                                      4 + app->knob_noise[i]) { /* Wackelkontakt zaehlt nicht */
             app->pot_caught[i] = true;
             app->pot_applied[i] = 0xFF; /* sofort uebernehmen */
         }
@@ -1377,6 +1459,8 @@ static void draw_drums(Canvas* c, App* app) {
             } else if(changed) { /* vom Zufall entfernt: leer */
             } else if(on && muted) /* stumm: kleine Kaestchen */
                 canvas_draw_box(c, x + 2, y + 2, 3, 3);
+            else if(on && t < MS_TRACK_SYN && pat->steps[t][s] == MsStepSoft) /* leise: halb hoch */
+                canvas_draw_box(c, x + 1, y + 4, 5, 2);
             else if(on)
                 canvas_draw_box(c, x + 1, y + 1, 5, 5);
             else if(s % 4 == 0)
@@ -1429,7 +1513,8 @@ static void draw_drums(Canvas* c, App* app) {
         app,
         buf,
         (app->cursor_track == MS_TRACK_SYN && !app->cursor_head) ? "SHIFT: ^v Note <> BPM" :
-                                                                   "SHIFT: <> Tempo  OK Clear");
+        app->cursor_head                                         ? "SHIFT: <> Tempo  OK Clear" :
+                                                                   "SHIFT: ^v Loud/Soft <> BPM");
 }
 
 static void draw_wave_icon(Canvas* c, uint8_t wave, int x0, int y0, int w, int h) {
@@ -1700,6 +1785,44 @@ static void draw_lfo(Canvas* c, App* app) {
     draw_footer(c, app, "^v Item  <> Value", "SHIFT+CHAOS = Panic");
 }
 
+static void draw_sets(Canvas* c, App* app) {
+    draw_header(c, app, app->set_slots ? "MY SETS" : "PRESETS");
+    canvas_set_font(c, FontSecondary);
+    const uint8_t sel = app->set_sel[app->set_slots], rows = 4;
+    const uint8_t count = app->set_slots ? SET_SLOTS : ms_preset_count();
+    const uint8_t first = sel >= rows ? sel - rows + 1 : 0;
+    elements_scrollbar_pos(c, 127, 12, 42, sel, count);
+    for(uint8_t r = 0; r < rows && first + r < count; r++) {
+        const uint8_t it = first + r;
+        const int y = 12 + r * 10;
+        const SetInfo* s = &app->set_info[app->set_slots ? it : 0];
+        char label[20], val[10];
+        val[0] = 0;
+        if(!app->set_slots) {
+            strlcpy(label, ms_preset_get(it)->name, sizeof(label));
+            snprintf(val, sizeof(val), "%u BPM", ms_preset_get(it)->bpm);
+        } else {
+            const char* name = s->used ? s->name : "-";
+            if(it)
+                snprintf(label, sizeof(label), "%u  %s", it, name);
+            else
+                snprintf(label, sizeof(label), "Undo: %s", name);
+            if(s->used) snprintf(val, sizeof(val), "%u BPM", s->bpm);
+        }
+        if(it == sel) {
+            canvas_draw_box(c, 0, y, 124, 10);
+            canvas_set_color(c, ColorWhite);
+        }
+        canvas_draw_str(c, 3, y + 8, label);
+        canvas_draw_str_aligned(c, 121, y + 1, AlignRight, AlignTop, val);
+        canvas_set_color(c, ColorBlack);
+    }
+    const char* hint = !app->set_slots ? "OK Load  hold Play  > My sets" :
+                       sel             ? "OK Load  hold Save  < Presets" :
+                                         "OK: back to before loading";
+    draw_footer(c, app, hint, "SHIFT+CHAOS = Panic");
+}
+
 static void draw_kit(Canvas* c, App* app) {
     draw_header(c, app, "KIT");
     canvas_set_font(c, FontSecondary);
@@ -1734,7 +1857,7 @@ static void draw_kit(Canvas* c, App* app) {
 
 /* SHIFT gehalten: Belegung der 4 Potis ueber der Hilfezeile einblenden */
 static void draw_shift_knobs(Canvas* c, App* app) {
-    if(!app->shift_shield || !app->pots_on) return;
+    if(!app->shift_shield || !app->pots_on || app->page == PageSets) return;
     const char* l[4];
     shift_labels(app, l);
     canvas_set_font(c, FontSecondary);
@@ -1905,6 +2028,9 @@ static void draw_page(Canvas* c, App* app) {
     case PageSound:
         draw_sound(c, app);
         break;
+    case PageSets:
+        draw_sets(c, app);
+        break;
     default:
         draw_chaos(c, app);
         break;
@@ -2056,6 +2182,7 @@ typedef struct {
     char smp_file[MS_TRACKS - 1][64];
     uint8_t mute[MS_TRACKS]; /* ab App 2.8 */
     uint8_t lfo_dest, lfo_wave, lfo_sync, lfo_rate, lfo_depth;
+    char set_name[12]; /* ab App 2.9 */
 } Session;
 
 static void session_from_app(App* app, Session* f) {
@@ -2109,6 +2236,7 @@ static void session_from_app(App* app, Session* f) {
     f->lfo_sync = p->lfo_sync;
     f->lfo_rate = p->lfo_rate;
     f->lfo_depth = p->lfo_depth;
+    memcpy(f->set_name, app->set_name, sizeof(f->set_name));
 }
 
 static uint8_t v127(uint8_t v) {
@@ -2116,12 +2244,15 @@ static uint8_t v127(uint8_t v) {
 }
 
 /* Werte begrenzen: eine beschaedigte Datei darf nichts Ungueltiges in die Engine bringen */
-static void session_to_app(App* app, const Session* f) {
+/* device: auch Lautstaerke, MIDI, Licht und Schoner (Neustart); beim Laden eines Sets bleiben sie, wie sie sind */
+static void session_to_app(App* app, const Session* f, bool device) {
     MsParams* p = &app->params;
     for(size_t k = 0; k < 2; k++)
         for(size_t i = 0; i < MS_STEPS; i++) {
-            for(size_t t = 0; t < MS_TRACK_SYN; t++)
-                app->pats[k].steps[t][i] = f->steps[k][t][i] != 0;
+            for(size_t t = 0; t < MS_TRACK_SYN; t++) {
+                const uint8_t v = f->steps[k][t][i];
+                app->pats[k].steps[t][i] = v > MsStepSoft ? MsStepOn : v;
+            }
             const uint8_t n = f->notes[k][i];
             app->pats[k].notes[i] = (n >= 24 && n <= 96) ? n : MS_NO_NOTE;
         }
@@ -2131,7 +2262,7 @@ static void session_to_app(App* app, const Session* f) {
     p->release = v127(f->release);
     p->decay = v127(f->decay);
     p->sustain = v127(f->sustain);
-    p->volume = v127(f->volume);
+    if(device) p->volume = v127(f->volume);
     p->wave = f->wave % MsWaveCount;
     p->bpm = (uint8_t)CLAMP(f->bpm, MS_BPM_MAX, MS_BPM_MIN);
     p->chaos_ir = f->chaos_ir != 0;
@@ -2155,12 +2286,16 @@ static void session_to_app(App* app, const Session* f) {
     p->dly_fb = v127(f->dly_fb);
     p->dly_mix = v127(f->dly_mix);
     p->pat_mode = f->pat_mode % MsPatModes;
-    p->midi_ch = f->midi_ch & 15u;
-    p->midi_sync = f->midi_sync ? MsSyncFollow : MsSyncSend;
-    app->midi_on = f->midi_on != 0;
+    if(device) {
+        p->midi_ch = f->midi_ch & 15u;
+        p->midi_sync = f->midi_sync ? MsSyncFollow : MsSyncSend;
+        app->midi_on = f->midi_on != 0;
+        app->light_always = f->light_always != 0;
+        app->saver_sel = f->saver_sel % SAVER_OPTS;
+    }
     app->note = (uint8_t)CLAMP(f->note, 96, 24);
-    app->light_always = f->light_always != 0;
-    app->saver_sel = f->saver_sel % SAVER_OPTS;
+    memcpy(app->set_name, f->set_name, sizeof(app->set_name));
+    app->set_name[sizeof(app->set_name) - 1] = 0;
     for(size_t t = 0; t < MS_TRACKS; t++)
         p->mute[t] = f->mute[t] != 0;
     p->lfo_dest = f->lfo_dest % MsLfoDests;
@@ -2170,59 +2305,164 @@ static void session_to_app(App* app, const Session* f) {
     p->lfo_depth = v127(f->lfo_depth);
 }
 
-static void session_save(App* app) {
+static bool session_write(App* app, const char* path) {
     Session* f = malloc(sizeof(Session));
     memset(f, 0, sizeof(Session));
     session_from_app(app, f);
     Storage* st = furi_record_open(RECORD_STORAGE);
     storage_simply_mkdir(st, EXT_PATH("apps_data/music_studio"));
     File* file = storage_file_alloc(st);
-    bool ok = storage_file_open(file, SESSION_PATH, FSAM_WRITE, FSOM_CREATE_ALWAYS) &&
-              storage_file_write(file, f, sizeof(Session)) == sizeof(Session);
+    const bool ok = storage_file_open(file, path, FSAM_WRITE, FSOM_CREATE_ALWAYS) &&
+                    storage_file_write(file, f, sizeof(Session)) == sizeof(Session);
     storage_file_close(file);
     storage_file_free(file);
     furi_record_close(RECORD_STORAGE);
-    if(!ok) FURI_LOG_E("MusicStudio", "Session not saved");
+    if(!ok) FURI_LOG_E("MusicStudio", "Not saved: %s", path);
     free(f);
+    return ok;
+}
+
+/* Liest eine Sitzung nach f; Felder, die eine aeltere Datei nicht hat, behalten die aktuellen Werte */
+static bool session_read(App* app, const char* path, Session* f) {
+    memset(f, 0, sizeof(Session));
+    session_from_app(app, f);
+    Storage* st = furi_record_open(RECORD_STORAGE);
+    File* file = storage_file_alloc(st);
+    bool ok = false;
+    if(storage_file_open(file, path, FSAM_READ, FSOM_OPEN_EXISTING)) {
+        const size_t n = storage_file_read(file, f, sizeof(Session));
+        ok = n >= offsetof(Session, filter) && memcmp(f->magic, SESSION_MAGIC, 4) == 0;
+    }
+    storage_file_close(file);
+    storage_file_free(file);
+    furi_record_close(RECORD_STORAGE);
+    return ok;
+}
+
+/* Samples zu app->smp_file laden; false = mindestens eine Datei fehlt (eingebauter Klang) */
+static bool samples_reload(App* app) {
+    bool ok = true;
+    for(uint8_t t = 0; t < MS_TRACK_SYN;
+        t++) /* erst alle freigeben: der Speicher reicht nicht fuer beide Saetze */
+        ms_engine_load_sample(app->engine, t, NULL);
+    FuriString* path = furi_string_alloc();
+    for(uint8_t t = 0; t < MS_TRACK_SYN; t++) {
+        app->smp_name[t][0] = 0;
+        if(!app->smp_file[t][0]) continue;
+        furi_string_printf(path, "%s/%s", SAMPLE_DIR, app->smp_file[t]);
+        if(ms_engine_load_sample(app->engine, t, furi_string_get_cstr(path))) {
+            app->smp_file[t][0] = 0;
+            ok = false;
+            continue;
+        }
+        strlcpy(app->smp_name[t], app->smp_file[t], sizeof(app->smp_name[t]));
+        char* dot = strrchr(app->smp_name[t], '.');
+        if(dot) *dot = 0;
+    }
+    furi_string_free(path);
+    return ok;
 }
 
 /* Beim Start: gespeicherte Sitzung laden (fehlt sie, bleibt das Demo-Pattern), danach die Samples */
 static void session_load(App* app) {
     Session* f = malloc(sizeof(Session));
-    memset(f, 0, sizeof(Session));
-    session_from_app(app, f); /* Startwerte fuer Felder, die eine aeltere Datei nicht hat */
-    Storage* st = furi_record_open(RECORD_STORAGE);
-    File* file = storage_file_alloc(st);
-    bool ok = false;
-    if(storage_file_open(file, SESSION_PATH, FSAM_READ, FSOM_OPEN_EXISTING)) {
-        Session tmp;
-        memcpy(&tmp, f, sizeof(Session));
-        const size_t n = storage_file_read(file, &tmp, sizeof(Session));
-        if(n >= offsetof(Session, filter) && memcmp(tmp.magic, SESSION_MAGIC, 4) == 0) {
-            memcpy(f, &tmp, sizeof(Session));
-            ok = true;
-        }
-    }
-    storage_file_close(file);
-    storage_file_free(file);
-    furi_record_close(RECORD_STORAGE);
-    if(ok) {
-        session_to_app(app, f);
-        FuriString* path = furi_string_alloc();
-        for(uint8_t t = 0; t < MS_TRACK_SYN; t++) {
-            if(!app->smp_file[t][0]) continue;
-            furi_string_printf(path, "%s/%s", SAMPLE_DIR, app->smp_file[t]);
-            if(ms_engine_load_sample(app->engine, t, furi_string_get_cstr(path))) {
-                app->smp_file[t][0] = 0; /* Datei fehlt: eingebauter Klang */
-                continue;
-            }
-            strlcpy(app->smp_name[t], app->smp_file[t], sizeof(app->smp_name[t]));
-            char* dot = strrchr(app->smp_name[t], '.');
-            if(dot) *dot = 0;
-        }
-        furi_string_free(path);
+    if(session_read(app, SESSION_PATH, f)) {
+        session_to_app(app, f, true);
+        samples_reload(app);
     }
     free(f);
+}
+
+static void set_info_update(App* app, uint8_t slot, const Session* f) {
+    SetInfo* s = &app->set_info[slot];
+    s->used = true;
+    s->bpm = f->bpm;
+    memcpy(s->name, f->set_name, sizeof(s->name));
+    s->name[sizeof(s->name) - 1] = 0;
+}
+
+/* Beim Start: welche Speicherplaetze sind belegt? */
+static void sets_scan(App* app) {
+    Session* f = malloc(sizeof(Session));
+    char path[64];
+    for(uint8_t i = 0; i < SET_SLOTS; i++) {
+        snprintf(path, sizeof(path), SET_PATH, i);
+        if(session_read(app, path, f)) set_info_update(app, i, f);
+    }
+    free(f);
+}
+
+static bool set_store(App* app, uint8_t slot) {
+    char path[64];
+    snprintf(path, sizeof(path), SET_PATH, slot);
+    const bool ok = session_write(app, path);
+    if(ok) {
+        SetInfo* s = &app->set_info[slot];
+        s->used = true;
+        s->bpm = app->params.bpm;
+        memcpy(s->name, app->set_name, sizeof(s->name));
+    }
+    return ok;
+}
+
+/* Auftrag der Seite SETS ausfuehren (Hauptschleife, Anzeige nicht gesperrt). Vor jedem Laden wird der
+ * aktuelle Stand als Platz 0 gesichert (Undo). Lautstaerke, MIDI, Licht und Schoner bleiben unveraendert. */
+static void set_run(App* app) {
+    const uint8_t req = app->set_req, i = app->set_req_i;
+    app->set_req = SetReqNone;
+    char msg[28];
+    if(req == SetReqSave) {
+        const bool ok = set_store(app, i);
+        if(ok)
+            snprintf(msg, sizeof(msg), "Saved in slot %u", i);
+        else
+            strlcpy(msg, "Not saved: SD card?", sizeof(msg));
+    } else {
+        Session* f = NULL;
+        if(req == SetReqLoad) {
+            f = malloc(sizeof(Session));
+            char path[64];
+            snprintf(path, sizeof(path), SET_PATH, i);
+            if(!session_read(app, path, f)) {
+                free(f);
+                furi_mutex_acquire(app->mutex, FuriWaitForever);
+                app->set_info[i].used = false;
+                toast(app, "Cannot read this set");
+                furi_mutex_release(app->mutex);
+                return;
+            }
+        }
+        const bool undo_ok = set_store(app, 0);
+        furi_mutex_acquire(app->mutex, FuriWaitForever);
+        chaos_drop(app);
+        if(f) {
+            session_to_app(app, f, false);
+        } else {
+            const MsPreset* s = ms_preset_get(i);
+            ms_preset_apply(s, &app->params, app->pats);
+            strlcpy(app->set_name, s->name, sizeof(app->set_name));
+            for(uint8_t t = 0; t < MS_TRACK_SYN; t++)
+                app->smp_file[t][0] = 0; /* Presets sind auf die eingebauten Drums abgestimmt */
+        }
+        for(size_t k = 0; k < 4; k++) { /* geladene Werte gelten, bis ein Poti bewegt wird */
+            app->pot_ref[k] = app->pots[k];
+            app->pot_caught[k] = false;
+        }
+        furi_mutex_release(app->mutex);
+        free(f);
+        const bool smp_ok = samples_reload(app);
+        snprintf(
+            msg,
+            sizeof(msg),
+            "%s%s",
+            app->set_name,
+            !smp_ok  ? ": WAV missing" :
+            !undo_ok ? ", no undo" :
+                       " loaded");
+    }
+    furi_mutex_acquire(app->mutex, FuriWaitForever);
+    toast(app, msg);
+    furi_mutex_release(app->mutex);
 }
 
 int32_t music_studio_app(void* p) {
@@ -2291,7 +2531,9 @@ int32_t music_studio_app(void* p) {
         storage_simply_mkdir(st, SAMPLE_DIR);
         furi_record_close(RECORD_STORAGE);
     }
+    strlcpy(app->set_name, "Demo", sizeof(app->set_name));
     session_load(app); /* Pattern und Einstellungen vom letzten Mal */
+    sets_scan(app);
     apply_light(app);
     if(app->midi_on) apply_midi(app);
     apply_output(app);
@@ -2337,6 +2579,7 @@ int32_t music_studio_app(void* p) {
             last_midi_log = now;
         }
         if(app->kit_load >= 0) kit_load_sample(app);
+        if(app->set_req) set_run(app);
         const uint32_t wait = (uint32_t)saver_secs[app->saver_sel] * 1000u;
         if(!app->saver_on && wait && furi_get_tick() - app->last_input >= furi_ms_to_ticks(wait)) {
             app->saver_t0 = furi_get_tick();
@@ -2346,7 +2589,7 @@ int32_t music_studio_app(void* p) {
         }
     }
 
-    session_save(app); /* Pattern und Einstellungen fuer den naechsten Start */
+    session_write(app, SESSION_PATH); /* Pattern und Einstellungen fuer den naechsten Start */
     /* Zuerst die Anzeige abmelden: danach ruft der GUI-Thread draw_callback nicht mehr auf */
     view_port_enabled_set(app->view_port, false);
     gui_remove_view_port(app->gui, app->view_port);

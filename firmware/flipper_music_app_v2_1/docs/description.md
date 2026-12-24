@@ -11,11 +11,13 @@ A drum machine and synthesizer with its own sound engine (8-bit PWM, 15.6 kHz). 
 - **LFO**: moves filter, pitch or volume, synced to the tempo or free, five waveforms
 - **SOUND**: volume, envelope, tempo, patterns, output, display light, screensaver
 - **CHAOS**: the Flipper's own receivers (infrared, Sub-GHz 433.92 MHz receive only) mutate the pattern, and every remote control code gets its own sound
+- **SETS**: ten presets (techno, acid, house, deep house, hip-hop, trap, dub, dub techno, UK garage, drum and bass) and eight slots for your own sets. Hold OK to save, undo brings back what you had before loading
 
 ## Shield controls
 
 - Knobs: filter, resonance, attack, release
 - Hold SHIFT for a second knob layer on every page
+- SHIFT + down makes a drum step soft (ghost note), SHIFT + up loud again
 - Turning a knob briefly shows its name and value
 - Buttons: PLAY, REC (live recording), SHIFT, CHAOS
 - Pad mode (SHIFT + REC): PLAY, REC and CHAOS play kick, snare and the selected track, or root, fifth and octave on the SYNTH page. Hold SHIFT for start/stop, record and leaving pad mode

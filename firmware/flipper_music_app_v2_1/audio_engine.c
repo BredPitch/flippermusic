@@ -49,6 +49,8 @@
 /* MIDI */
 #define MIDI_DRUM_CH 9u /* Kanal 10 */
 #define MIDI_VEL     100u
+#define MIDI_SOFT    45u
+#define SOFT_AMP     0.4f /* leiser Schritt */
 #define EXT_GAIN     0.6f /* Phasenkorrektur je Vergleich (alle 2 Schritte) */
 
 /* Chaos-Signalerkennung */
@@ -702,8 +704,9 @@ static MS_COLD void seq_do_step(MsEngine* e) {
     midi_drums_off(e);
     for(size_t t = 0; t < 4; t++) {
         if(ms_step_heard(e->pat, e->p, t, s)) {
-            drum_trigger(e, map[t], 1.0f);
-            midi_note(e, MIDI_DRUM_CH, dn[t], true);
+            const bool soft = e->pat->steps[t][s] == MsStepSoft;
+            drum_trigger(e, map[t], soft ? SOFT_AMP : 1.0f);
+            midi_out(e, 0x90u | MIDI_DRUM_CH, dn[t], soft ? MIDI_SOFT : MIDI_VEL, 3);
             e->drum_out |= (uint8_t)(1u << t);
         }
     }
