@@ -11,9 +11,13 @@ Stand: 25.11.2026 – aktuelle Platine **Rev 2.5**, aktuelle App **3.2** (24.12.
 und `hardware/fertigung/BESTELLUNG.md` (Bestellpaket, Preise, Prüfergebnis).
 
 ## Ordnerstruktur
+- `README.md` – englische Anleitung zur App für Besucher (QR-Code auf dem Flyer führt hierher; der Bildschirmschoner bleibt dort absichtlich unerklärt),
+  Bilder in `docs/screens/` (App 3.2, vom Gerät)
+- `kit_docs/` – Bauanleitung, Sticker, 40C3-Flyer (`flyer_40c3.html`, `build_flyer.py` erzeugt A5, A4 2-fach und PNG, dunkel und hell)
 - `firmware/` – Flipper-Apps in C (Build mit ufbt)
   - `flipper_music_app_v2_1/` – **aktuell (App 3.2)**: eigene Klangerzeugung (8-Bit-PWM, 15.625 Hz), Pattern A/B,
     Seiten DRUMS/SYNTH/BASS/KIT/FX/LFO/SOUND/CHAOS/SETS, WAV-Samples, SHIFT-Potiebene, MIDI über J3. Dateien: main.c, audio_engine.c, shield.c, chaos.c, midi.c, saver.c (Bildschirmschoner), presets.c (Preset-Grooves), bass.c (Generator für Basslinien),
+    README.md (Bedienung, Deutsch), ENTWICKLUNG.md (Versionsgeschichte, Testprotokolle),
     music_studio.h, ms_math.h, application.fam, music_studio_10px.png, saver_sprites.h (Delfin, erzeugt von tools/make_dolphin.py)
   - `klanglabor_emulator/` – App-Quellen als WebAssembly für das Klanglabor (Stand App 2.1, noch nicht auf 2.3 gebracht)
   - `flipper_music_app_v2/`, `flipper_music_app/` – ältere Stände (nur Archiv)

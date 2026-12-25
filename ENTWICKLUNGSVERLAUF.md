@@ -184,7 +184,7 @@ Bericht: `hardware/fertigung/LEITERPLATTEN_ANBIETER.md`
   (Rauschen am Gerät gleich). CPU frei bei Wiedergabe jetzt 69–74 %, im Stopp 87–89 % (2.6: ca. 16–33 %).
 - Delay-Puffer erst bei Bedarf, Speicherprüfung vor Samples und Delay (vorher Absturz möglich).
 - Licht und Schoner reagieren auf den Mittelwert der Potis je Sekunde, damit das springende RELEASE-Poti sie nicht aufhält.
-- **Geprüft:** Klang bitgleich mit 2.6 (400 Zufallsläufe am PC), alle drei Firmwares am Gerät (Tabelle in der App-README).
+- **Geprüft:** Klang bitgleich mit 2.6 (400 Zufallsläufe am PC), alle drei Firmwares am Gerät (Tabelle in `ENTWICKLUNG.md` der App).
 - **Befund:** RV4 springt weiterhin ohne Berührung (Mittelwert 70–84, bis 24 Stufen je Sekunde; die anderen höchstens 2). Hardware prüfen.
 
 ### 2.15 Schaltplan und Nachbau-Anleitung (22.12.2026)
@@ -222,12 +222,12 @@ Bericht: `hardware/fertigung/LEITERPLATTEN_ANBIETER.md`
 - **Wertanzeige** in der Hilfezeile, verdeckt also nichts. Springende Potis (RV4, siehe 2.13) werden erkannt und brauchen einen größeren Weg.
   PC-Rechnung: bei Sprüngen von 10 Stufen nach den ersten Sekunden keine Fehlanzeige mehr; bei 24 Stufen erscheint sie erst ab ca. 34 Stufen Drehung.
 - **Mute** über den Spurbuchstaben links von Schritt 1, geht damit auch ohne Shield (kein SHIFT nötig). Gilt nur für den Sequencer.
-- **Geprüft:** siehe App-README (Gerätetest 24.12.2026). **Offen:** LFO anhören, echte Potis drehen, Momentum/Unleashed am Gerät;
+- **Geprüft:** siehe `ENTWICKLUNG.md` der App (Gerätetest 24.12.2026). **Offen:** LFO anhören, echte Potis drehen, Momentum/Unleashed am Gerät;
   gedruckte Anleitung (`kit_docs/manual_en.html`) steht noch auf App 2.3; Katalogbilder um die LFO-Seite ergänzen, `commit_sha` im Manifest setzen.
 
 ### 2.18 Presets, Speicherplätze, leise Schritte (24.12.2026, App 2.9)
 - **Wunsch des Nutzers:** Sitzung mit Einstellungen speichern, Presets mit fertigen Grooves (Techno, House, Hip-Hop, Dub ...), dazu recherchieren.
-- Seite SETS: 10 Presets (`presets.c`), 8 Plätze, Undo vor jedem Laden. Grooves nach Tutorials, Quellen in der App-README.
+- Seite SETS: 10 Presets (`presets.c`), 8 Plätze, Undo vor jedem Laden. Grooves nach Tutorials, Quellen in `ENTWICKLUNG.md` der App.
 - Leise Schritte ergänzt, weil Ghost Notes in fast allen Quellen vorkommen und die App nur an/aus kannte.
 - Das Filter liegt auch auf den Drums, deshalb bleibt es in den Presets weit offen; Delay 3/16 nur ab 86 BPM (Puffer).
 - **Geprüft:** PC-Tests, am Gerät zusammen mit 3.0. **Offen:** Presets anhören und nach Gehör abstimmen.
@@ -336,7 +336,6 @@ Nicht im Projektordner liegen, weil sie sich jederzeit neu klonen lassen:
    - SEL auf PA13 alle 10 ms umschalten.
    - FRQ auf PA14 per EXTI und `DWT->CYCCNT` messen.
    - Kalibrierung.
-   - App-README noch auf Rev 2.5 / J3 nachziehen.
 5. **Theremin-Prototyp messen** (`THEREMIN_ADDON.md` Abschnitt 7):
    - f0 der Oszillatoren und Wahl des Teilers
    - Kennlinie über den Abstand
@@ -370,4 +369,5 @@ Nicht im Projektordner liegen, weil sie sich jederzeit neu klonen lassen:
 | `hardware/bauteile/BAUTEILE_RECHERCHE.md` | Bauteilauswahl mit Quellen |
 | `hardware/sound_emulation/BERICHT_firmware_und_klang.md` | Analyse App 1, Pinfehler, Emulationsoptionen |
 | `hardware/chaos_variante/*.md`, `hardware/theremin_variante/*.md` | Machbarkeitsberichte der Varianten |
-| `firmware/flipper_music_app_v2_1/README.md` | Bedienung und Technik von App 2.1 |
+| `firmware/flipper_music_app_v2_1/README.md` | Bedienung und Technik der App (Deutsch) |
+| `firmware/flipper_music_app_v2_1/ENTWICKLUNG.md` | Versionsgeschichte, Quellen und Testprotokolle der App |

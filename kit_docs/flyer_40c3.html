@@ -8,32 +8,37 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hack-font@3/build/web/hack.css">
 <style>
   /* Colours taken from the 40C3 "Model Citizens" web design */
-  :root { --dark:#001300; --mint:#dff0d4; --green:#75b44b; --n900:#162915; --n800:#2d3f2a; --n400:#86987f; }
-  @page { size: A5 portrait; margin: 0; }
+  :root { --dark:#001300; --mint:#dff0d4; --green:#75b44b; --n800:#2d3f2a; --n400:#86987f; --txt:var(--green); }
+  /* ?theme=light: heller Grund, spart Toner; Überschriften im dunklen Grün, damit sie lesbar bleiben */
+  html.light { --dark:#dff0d4; --mint:#001300; --n800:#a9c39c; --n400:#4d6045; --txt:#3f7420; }
   * { box-sizing: border-box; }
-  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  body { margin: 0; background: var(--dark); color: var(--mint); font-family: Hack, Consolas, monospace; }
-  .sheet { width: 148mm; height: 210mm; padding: 7mm 10mm 5mm; overflow: hidden; display: flex; flex-direction: column; background: var(--dark); }
+  html { background: var(--dark); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { margin: 0; display: flex; overflow: hidden; background: var(--dark); color: var(--mint); font-family: Hack, Consolas, monospace; }
+  .sheet { flex: none; width: 148mm; height: 210mm; padding: 7mm 10mm 5mm; overflow: hidden; display: flex; flex-direction: column; background: var(--dark); }
   .top { display: flex; justify-content: space-between; align-items: center; font-size: 7.6pt; letter-spacing: 0.4pt; }
-  .tag { background: var(--green); color: var(--dark); font-family: "Jersey 10", sans-serif; font-size: 15pt; line-height: 1; padding: 1mm 2.5mm 0.6mm; }
-  h1 { font-family: "Jersey 10", sans-serif; font-weight: 400; color: var(--green); font-size: 37pt; line-height: 0.84; margin: 4.5mm 0 1mm; text-transform: uppercase; }
+  .tag { background: var(--green); color: #001300; font-family: "Jersey 10", sans-serif; font-size: 15pt; line-height: 1; padding: 1mm 2.5mm 0.6mm; }
+  h1 { font-family: "Jersey 10", sans-serif; font-weight: 400; color: var(--txt); font-size: 43pt; line-height: 0.84; margin: 4.5mm 0 1mm; text-transform: uppercase; }
   h1 .m { color: var(--mint); }
   .cursor { display: inline-block; width: 0.42em; height: 0.09em; background: var(--mint); margin-left: 0.06em; vertical-align: 0.02em; }
   .sub { font-size: 8.6pt; line-height: 1.4; margin: 2.5mm 0 2mm; }
-  .sub b { color: var(--green); }
+  .sub b { color: var(--txt); }
   .ruler { height: 5mm; width: 100%; display: block; margin: 0 0 2.5mm; flex: none; }
   .card { border: 0.6mm solid var(--green); }
   .card .hd { display: flex; justify-content: space-between; border-bottom: 0.6mm solid var(--green); padding: 1mm 2.5mm 0.6mm;
-              font-family: "Jersey 10", sans-serif; font-size: 13pt; color: var(--green); line-height: 1; }
-  .board { display: block; width: 41mm; margin: 1.5mm auto 1mm; }
+              font-family: "Jersey 10", sans-serif; font-size: 13pt; color: var(--txt); line-height: 1; }
+  .board { display: block; width: 40mm; margin: 1.5mm auto 1mm; }
   .feat { display: grid; grid-template-columns: 1fr 1fr; gap: 2mm; margin: 2.5mm 0; }
   .feat .card { padding: 1.3mm 2.2mm 1.6mm; font-size: 7pt; line-height: 1.32; }
-  .feat h3 { font-family: "Jersey 10", sans-serif; font-weight: 400; color: var(--green); font-size: 14pt; line-height: 1; margin: 0 0 0.8mm; }
-  .info { margin-top: auto; background: var(--green); color: var(--dark); padding: 2.2mm 3.5mm 2.6mm; }
-  .info .lim { font-family: "Jersey 10", sans-serif; font-size: 16pt; line-height: 1; margin-bottom: 0.5mm; }
-  .row { display: flex; align-items: baseline; gap: 3mm; margin: 1.4mm 0 0; font-size: 8.5pt; font-weight: 700; }
-  .row b { width: 19mm; flex: none; }
-  .row .line { flex: 1; border-bottom: 0.35mm solid var(--dark); height: 5mm; }
+  .feat h3 { font-family: "Jersey 10", sans-serif; font-weight: 400; color: var(--txt); font-size: 14pt; line-height: 1; margin: 0 0 0.8mm; }
+  .info { margin-top: auto; background: var(--green); color: #001300; padding: 2.2mm 3.5mm 2.6mm; }
+  .info .lim { font-family: "Jersey 10", sans-serif; font-size: 15pt; line-height: 1; margin-bottom: 1mm; white-space: nowrap; }
+  .cols { display: flex; justify-content: space-between; align-items: center; gap: 3mm; }
+  .facts { flex: 1; }
+  .row { display: flex; align-items: center; gap: 3mm; min-height: 6.6mm; font-size: 8.8pt; font-weight: 700; white-space: nowrap; }
+  .row b { width: 18mm; flex: none; }
+  .row .price { font-family: "Jersey 10", sans-serif; font-weight: 400; font-size: 24pt; line-height: 0.8; }
+  .code { flex: none; width: 27mm; text-align: center; font-size: 5.8pt; font-weight: 700; line-height: 1; white-space: nowrap; }
+  .qr { display: block; width: 27mm; height: 27mm; margin-bottom: 1.2mm; }
   .fine { font-size: 5.6pt; color: var(--n400); margin-top: 2mm; line-height: 1.35; }
 </style>
 </head>
@@ -41,14 +46,14 @@
 <div class="sheet">
   <div class="top"><span>FLIPPER ZERO ADD-ON // DIY SOLDERING KIT</span><span class="tag">40C3 SPECIAL EDITION</span></div>
 
-  <h1>Be a model<br>citizen.<br><span class="m">Make noise<span class="cursor"></span></span></h1>
+  <h1>Be a model citizen.<br><span class="m">Make noise<span class="cursor"></span></span></h1>
 
   <p class="sub">Model citizens build their own instruments. The <b>Music Studio Shield</b> turns your Flipper Zero
   into a drum machine and synthesizer – soldered by you, in one evening.</p>
 
   <svg class="ruler" viewBox="0 0 256 12" preserveAspectRatio="none" aria-hidden="true">
-    <path d="M1 0 V11 H255 V0" fill="none" stroke="#2d3f2a" stroke-width="2"/>
-    <g stroke="#2d3f2a" stroke-width="2">
+    <path d="M1 0 V11 H255 V0" fill="none" stroke="var(--n800)" stroke-width="2"/>
+    <g stroke="var(--n800)" stroke-width="2">
       <line x1="32" y1="11" x2="32" y2="6"/><line x1="64" y1="11" x2="64" y2="1"/><line x1="96" y1="11" x2="96" y2="6"/>
       <line x1="128" y1="11" x2="128" y2="1"/><line x1="160" y1="11" x2="160" y2="6"/><line x1="192" y1="11" x2="192" y2="1"/>
       <line x1="224" y1="11" x2="224" y2="6"/>
@@ -56,26 +61,46 @@
   </svg>
 
   <div class="card">
-    <div class="hd"><span>music studio shield</span><span>rev 2.5 // app 2.1</span></div>
+    <div class="hd"><span>music studio shield</span><span>rev 2.5</span></div>
     <img class="board" src="img/overview_dark.svg" alt="Music Studio Shield board">
   </div>
 
   <div class="feat">
-    <div class="card"><h3>16-step drums</h3>Kick, snare, hihat, clap and a synth track. Hit REC and play it in live.</div>
-    <div class="card"><h3>4-voice synth</h3>Sine, square, saw, triangle – through a real resonant filter on four knobs.</div>
+    <div class="card"><h3>16-step drums</h3>Ten grooves to start from, two patterns, your own WAV samples. Hit REC and play it in live.</div>
+    <div class="card"><h3>synth + acid bass</h3>Four voices through a resonant filter, plus a 303-style bass that writes its own acid lines.</div>
     <div class="card"><h3>chaos button</h3>IR remotes and 433&nbsp;MHz noise around you become rhythm. Receive only, never transmits.</div>
     <div class="card"><h3>beginner-friendly</h3>Through-hole parts only, big pads and a step-by-step guide in the box.</div>
   </div>
 
   <div class="info">
-    <div class="lim">limited run // first come, first soldered</div>
-    <div class="row"><b>PRICE</b><span class="line"></span></div>
-    <div class="row"><b>FIND US</b><span class="line"></span></div>
-    <div class="row"><b>CONTACT</b><span class="line"></span></div>
+    <div class="cols">
+      <div class="facts">
+        <div class="lim">limited run // first come, first soldered</div>
+        <div class="row"><b>PRICE</b><span class="price">40 €</span></div>
+        <div class="row"><b>FIND US</b><span>@ proving ground</span></div>
+        <div class="row"><b>CONTACT</b><span>bredpitch@posteo.de</span></div>
+      </div>
+      <div class="code"><!--QR--><svg class="qr" viewBox="0 0 37 37" role="img" aria-label="QR code: https://github.com/BredPitch/flippermusic"><rect width="37" height="37" fill="#dff0d4"/><path d="M4 4h7v1h-7zM16 4h1v1h-1zM18 4h1v1h-1zM21 4h2v1h-2zM26 4h7v1h-7zM4 5h1v1h-1zM10 5h1v1h-1zM12 5h1v1h-1zM14 5h3v1h-3zM18 5h1v1h-1zM24 5h1v1h-1zM26 5h1v1h-1zM32 5h1v1h-1zM4 6h1v1h-1zM6 6h3v1h-3zM10 6h1v1h-1zM12 6h2v1h-2zM15 6h1v1h-1zM18 6h1v1h-1zM22 6h1v1h-1zM24 6h1v1h-1zM26 6h1v1h-1zM28 6h3v1h-3zM32 6h1v1h-1zM4 7h1v1h-1zM6 7h3v1h-3zM10 7h1v1h-1zM12 7h1v1h-1zM15 7h1v1h-1zM17 7h1v1h-1zM24 7h1v1h-1zM26 7h1v1h-1zM28 7h3v1h-3zM32 7h1v1h-1zM4 8h1v1h-1zM6 8h3v1h-3zM10 8h1v1h-1zM14 8h1v1h-1zM18 8h1v1h-1zM20 8h1v1h-1zM23 8h2v1h-2zM26 8h1v1h-1zM28 8h3v1h-3zM32 8h1v1h-1zM4 9h1v1h-1zM10 9h1v1h-1zM14 9h1v1h-1zM18 9h1v1h-1zM20 9h1v1h-1zM22 9h1v1h-1zM26 9h1v1h-1zM32 9h1v1h-1zM4 10h7v1h-7zM12 10h1v1h-1zM14 10h1v1h-1zM16 10h1v1h-1zM18 10h1v1h-1zM20 10h1v1h-1zM22 10h1v1h-1zM24 10h1v1h-1zM26 10h7v1h-7zM12 11h3v1h-3zM16 11h1v1h-1zM18 11h1v1h-1zM20 11h1v1h-1zM22 11h2v1h-2zM4 12h1v1h-1zM10 12h1v1h-1zM12 12h1v1h-1zM14 12h6v1h-6zM21 12h1v1h-1zM24 12h3v1h-3zM29 12h3v1h-3zM4 13h2v1h-2zM7 13h3v1h-3zM11 13h1v1h-1zM13 13h4v1h-4zM19 13h1v1h-1zM21 13h3v1h-3zM25 13h1v1h-1zM27 13h2v1h-2zM30 13h2v1h-2zM4 14h3v1h-3zM8 14h3v1h-3zM17 14h1v1h-1zM19 14h1v1h-1zM22 14h1v1h-1zM28 14h1v1h-1zM5 15h2v1h-2zM8 15h1v1h-1zM12 15h2v1h-2zM15 15h1v1h-1zM18 15h1v1h-1zM23 15h1v1h-1zM25 15h1v1h-1zM29 15h1v1h-1zM5 16h1v1h-1zM8 16h3v1h-3zM15 16h2v1h-2zM19 16h1v1h-1zM23 16h2v1h-2zM26 16h2v1h-2zM32 16h1v1h-1zM4 17h1v1h-1zM8 17h1v1h-1zM11 17h2v1h-2zM14 17h1v1h-1zM17 17h1v1h-1zM19 17h2v1h-2zM24 17h1v1h-1zM26 17h3v1h-3zM31 17h2v1h-2zM4 18h3v1h-3zM8 18h1v1h-1zM10 18h2v1h-2zM15 18h1v1h-1zM19 18h1v1h-1zM24 18h2v1h-2zM28 18h3v1h-3zM5 19h2v1h-2zM8 19h2v1h-2zM11 19h5v1h-5zM20 19h1v1h-1zM22 19h2v1h-2zM27 19h2v1h-2zM30 19h1v1h-1zM32 19h1v1h-1zM5 20h1v1h-1zM8 20h3v1h-3zM12 20h1v1h-1zM14 20h1v1h-1zM17 20h5v1h-5zM23 20h1v1h-1zM25 20h1v1h-1zM27 20h1v1h-1zM29 20h2v1h-2zM4 21h1v1h-1zM6 21h2v1h-2zM11 21h2v1h-2zM15 21h2v1h-2zM19 21h2v1h-2zM22 21h2v1h-2zM26 21h3v1h-3zM30 21h3v1h-3zM4 22h4v1h-4zM10 22h5v1h-5zM16 22h1v1h-1zM18 22h2v1h-2zM22 22h2v1h-2zM28 22h2v1h-2zM32 22h1v1h-1zM4 23h1v1h-1zM6 23h3v1h-3zM11 23h2v1h-2zM16 23h1v1h-1zM18 23h1v1h-1zM24 23h1v1h-1zM26 23h1v1h-1zM4 24h1v1h-1zM6 24h2v1h-2zM10 24h3v1h-3zM14 24h2v1h-2zM21 24h1v1h-1zM23 24h6v1h-6zM30 24h3v1h-3zM12 25h2v1h-2zM15 25h1v1h-1zM18 25h2v1h-2zM21 25h2v1h-2zM24 25h1v1h-1zM28 25h2v1h-2zM4 26h7v1h-7zM13 26h3v1h-3zM19 26h1v1h-1zM22 26h3v1h-3zM26 26h1v1h-1zM28 26h3v1h-3zM4 27h1v1h-1zM10 27h1v1h-1zM13 27h2v1h-2zM20 27h1v1h-1zM22 27h3v1h-3zM28 27h1v1h-1zM31 27h1v1h-1zM4 28h1v1h-1zM6 28h3v1h-3zM10 28h1v1h-1zM13 28h1v1h-1zM15 28h1v1h-1zM17 28h2v1h-2zM20 28h1v1h-1zM22 28h8v1h-8zM31 28h1v1h-1zM4 29h1v1h-1zM6 29h3v1h-3zM10 29h1v1h-1zM14 29h1v1h-1zM16 29h2v1h-2zM19 29h7v1h-7zM29 29h2v1h-2zM32 29h1v1h-1zM4 30h1v1h-1zM6 30h3v1h-3zM10 30h1v1h-1zM14 30h1v1h-1zM16 30h4v1h-4zM21 30h1v1h-1zM23 30h9v1h-9zM4 31h1v1h-1zM10 31h1v1h-1zM17 31h3v1h-3zM26 31h2v1h-2zM29 31h2v1h-2zM32 31h1v1h-1zM4 32h7v1h-7zM12 32h1v1h-1zM14 32h2v1h-2zM17 32h1v1h-1zM19 32h1v1h-1zM21 32h1v1h-1zM23 32h1v1h-1zM26 32h3v1h-3zM30 32h1v1h-1z" fill="#001300" shape-rendering="crispEdges"/></svg><span>app, guide + source</span></div>
+    </div>
   </div>
 
   <p class="fine">Flipper Zero not included. Independent hobby project – not an official 40C3 or CCC product, not affiliated with the
   Chaos Computer Club e.V. or Flipper Devices Inc. “Flipper Zero” is a trademark of its owner.</p>
 </div>
+<script>
+  /* ?mode=raw (Standard): A5 mit 2 mm Übermaß, build_flyer.py schneidet zu (sonst weiße Haarlinie am Rand)
+     ?mode=2x: zwei Flyer auf A4 quer, in der Mitte schneiden   ?theme=light: helle Version */
+  const q = new URLSearchParams(location.search), st = document.createElement('style');
+  const light = q.get('theme') === 'light', bg = light ? '#dff0d4' : '#001300';
+  document.documentElement.classList.toggle('light', light);
+  if (light) document.querySelector('.board').src = 'img/overview_light.svg';
+  if (q.get('mode') === '2x') {
+    st.textContent = `@page{size:297mm 210mm;margin:0;background:${bg}} body{width:297mm;height:209.9mm;justify-content:space-around}`;
+    document.body.insertBefore(document.querySelector('.sheet').cloneNode(true), document.currentScript);
+  } else {
+    st.textContent = `@page{size:152mm 214mm;margin:0;background:${bg}} body{padding:2mm;height:213.5mm}`;
+  }
+  document.head.appendChild(st);
+</script>
 </body>
 </html>
