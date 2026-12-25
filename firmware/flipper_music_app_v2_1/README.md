@@ -33,14 +33,14 @@ Die App hat neun Seiten (DRUMS → SYNTH → BASS → KIT → FX → LFO → SOU
 
 | Taste | Funktion |
 | --- | --- |
-| ◀ / ▶ | Schritt wählen. Links von Schritt 1 (und rechts von Schritt 16) liegt der Spurbuchstabe |
+| ← / → | Schritt wählen. Links von Schritt 1 (und rechts von Schritt 16) liegt der Spurbuchstabe |
 | OK auf dem Spurbuchstaben | Spur stumm / wieder an. Stumme Spur: Buchstabe durchgestrichen, kleine Kästchen. Gilt für Pattern A und B und für MIDI OUT; live gespielte Töne klingen weiter |
-| ▲ / ▼ | Spur wählen: Kick, Snare, HiHat, Clap, Synth |
+| ↑ / ↓ | Spur wählen: Kick, Snare, HiHat, Clap, Synth |
 | OK | Schritt an/aus. Auf der Synth-Spur wird die Note gesetzt, die auf der Seite SYNTH eingestellt ist |
 | OK halten | Start / Stop |
-| SHIFT (Shield) + ◀ / ▶ | Tempo −/+ 5 BPM |
+| SHIFT (Shield) + ← / → | Tempo −/+ 5 BPM |
 | SHIFT (Shield) + OK | Spur leeren |
-| SHIFT (Shield) + ▲ / ▼ | Drum-Spur: Schritt normal / leise. Synth-Spur: Note des Schritts |
+| SHIFT (Shield) + ↑ / ↓ | Drum-Spur: Schritt normal / leise. Synth-Spur: Note des Schritts |
 
 ### Seite SYNTH
 
@@ -49,9 +49,9 @@ Die App hat neun Seiten (DRUMS → SYNTH → BASS → KIT → FX → LFO → SOU
 | Taste | Funktion |
 | --- | --- |
 | OK halten | Ton spielt, solange OK gedrückt ist |
-| ▲ / ▼ | Halbton höher / tiefer. Während OK gehalten wird, gleitet die Tonhöhe mit (Legato) |
-| ◀ / ▶ | Oktave tiefer / höher |
-| SHIFT (Shield) + ▲ / ▼ | Wellenform: Sinus, Rechteck, Säge, Dreieck |
+| ↑ / ↓ | Halbton höher / tiefer. Während OK gehalten wird, gleitet die Tonhöhe mit (Legato) |
+| ← / → | Oktave tiefer / höher |
+| SHIFT (Shield) + ↑ / ↓ | Wellenform: Sinus, Rechteck, Säge, Dreieck |
 | SHIFT + Potis | Note, Oktave, Decay, Sustain (siehe *SHIFT-Potiebene*) |
 
 ### Seite BASS
@@ -62,12 +62,12 @@ Balken = Tonhöhe, Linie dazwischen = Slide. Untere Reihe: Rahmen = Ton, gefüll
 
 | Taste | Schritte |
 | --- | --- |
-| ◀ / ▶ | Schritt wählen; über den Rand hinaus öffnet sich die Liste |
-| ▲ / ▼ | Ton ändern (leerer Schritt: Ton setzen) |
+| ← / → | Schritt wählen; über den Rand hinaus öffnet sich die Liste |
+| ↑ / ↓ | Ton ändern (leerer Schritt: Ton setzen) |
 | OK | weiterschalten: Ton → Akzent → Slide → beides → Pause (geht auch ohne Shield) |
 | OK halten | Start / Stop |
-| SHIFT + ▲ / ▼ | Akzent / Slide an und aus |
-| SHIFT + ◀ / ▶ | Oktave tiefer / höher |
+| SHIFT + ↑ / ↓ | Akzent / Slide an und aus |
+| SHIFT + ← / → | Oktave tiefer / höher |
 | SHIFT + OK | neue Acid-Linie |
 
 - **Liste:** *New acid line* erzeugt eine Linie im sichtbaren Pattern, *Previous line* tauscht mit der vorigen. *Key* verschiebt A und B gemeinsam.
@@ -81,13 +81,13 @@ Balken = Tonhöhe, Linie dazwischen = Slide. Untere Reihe: Rahmen = Ton, gefüll
 
 <img src="../../docs/screens/kit.png" width="384" alt="kit">
 
-▲ / ▼ Spur (Kick, Snare, HiHat, Clap), OK nächste Spalte, ◀ / ▶ ändert. Jede Änderung spielt die Drum einmal an.
+↑ / ↓ Spur (Kick, Snare, HiHat, Clap), OK nächste Spalte, ← / → ändert. Jede Änderung spielt die Drum einmal an.
 
 | Spalte | Wirkung |
 | --- | --- |
 | Tune | −12 … +12 Halbtöne (Kick/Snare: Tonhöhe, HiHat/Clap: Filterfrequenz, Sample: Abspielgeschwindigkeit) |
 | Decay | Ausklingen 0–127, 64 = wie bisher (Faktor ×0,25 … ×4, zusätzlich zum RELEASE-Poti). Beim Sample: 127 = ganz ausspielen |
-| Sound | ▶ öffnet die Dateiauswahl für WAV-Dateien, ◀ schaltet zurück auf den eingebauten Klang |
+| Sound | → öffnet die Dateiauswahl für WAV-Dateien, ← schaltet zurück auf den eingebauten Klang |
 
 **Samples:** WAV-Dateien liegen in `/ext/apps_data/music_studio/samples/` (legt die App beim Start an).
 PCM 8 oder 16 Bit, mono oder stereo, 4–96 kHz. Beim Laden wird auf 15.625 Hz umgerechnet (linear), auf 8 Bit
@@ -99,7 +99,7 @@ Hinweis: Der Dateibrowser zeigt „..“ und lässt nach oben navigieren; BACK i
 
 <img src="../../docs/screens/fx.png" width="384" alt="fx">
 
-▲ / ▼ wählt, ◀ / ▶ ändert. Reihenfolge im Signalweg: Filter → Drive → Delay → Crush → Lautstärke.
+↑ / ↓ wählt, ← / → ändert. Reihenfolge im Signalweg: Filter → Drive → Delay → Crush → Lautstärke.
 
 | Eintrag | Wirkung |
 | --- | --- |
@@ -116,7 +116,7 @@ Hinweis: Der Dateibrowser zeigt „..“ und lässt nach oben navigieren; BACK i
 
 <img src="../../docs/screens/lfo.png" width="384" alt="lfo">
 
-▲ / ▼ wählt, ◀ / ▶ ändert. Das Bild rechts zeigt einen Durchlauf, die gepunktete Linie die aktuelle Stelle.
+↑ / ↓ wählt, ← / → ändert. Das Bild rechts zeigt einen Durchlauf, die gepunktete Linie die aktuelle Stelle.
 
 | Eintrag | Wirkung |
 | --- | --- |
@@ -148,7 +148,7 @@ Das gilt auch beim Loslassen von SHIFT für die normale Ebene.
 
 <img src="../../docs/screens/sound.png" width="384" alt="sound">
 
-▲ / ▼ wählt den Eintrag, ◀ / ▶ ändert den Wert.
+↑ / ↓ wählt den Eintrag, ← / → ändert den Wert.
 
 | Eintrag | Wirkung |
 | --- | --- |
@@ -181,7 +181,7 @@ CC 74/71/73/72/7 = Filter/Resonance/Attack/Release/Volume.
 
 <img src="../../docs/screens/chaos.png" width="384" alt="chaos">
 
-▲ / ▼ wählt den Eintrag, OK oder ◀ / ▶ schaltet um. Rechts zeigen zwei Balken, wie viel gerade
+↑ / ↓ wählt den Eintrag, OK oder ← / → schaltet um. Rechts zeigen zwei Balken, wie viel gerade
 über Infrarot (IR) und Funk (RF) ankommt; ein durchgestrichener Balken heißt: Quelle aus.
 
 | Eintrag | Wirkung |
@@ -203,7 +203,7 @@ Chaos aus lässt die Zufallsänderungen liegen (beim nächsten Chaos an geht es 
 
 <img src="../../docs/screens/presets.png" width="384" alt="presets"> <img src="../../docs/screens/my_sets.png" width="384" alt="my_sets">
 
-◀ / ▶ wechselt zwischen *PRESETS* und *MY SETS*, ▲ / ▼ wählt.
+← / → wechselt zwischen *PRESETS* und *MY SETS*, ↑ / ↓ wählt.
 
 | Taste | PRESETS | MY SETS |
 | --- | --- | --- |

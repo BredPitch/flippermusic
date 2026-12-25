@@ -34,11 +34,11 @@ The app detects the shield when it starts. Without a shield it switches to the F
 
 ## Your first beat in one minute
 
-1. Press **Back** until you see **PRESETS**. Pick a groove with **▲ ▼** and load it with **OK**.
+1. Press **Back** until you see **PRESETS**. Pick a groove with **↑ ↓** and load it with **OK**.
 2. Hold **OK**. The groove plays.
 3. Press **Back** once to get to **DRUMS**. Move with the arrow keys and press **OK** to set or remove steps while it plays.
-4. Press **Back** twice more for **BASS** and turn the knobs (without shield: press **◀** on step 1 to open the list of sound settings).
-5. Do you like it? Go back to **SETS**, press **▶** for **MY SETS**, choose a slot and hold **OK** to save.
+4. Press **Back** twice more for **BASS** and turn the knobs (without shield: press **←** on step 1 to open the list of sound settings).
+5. Do you like it? Go back to **SETS**, press **→** for **MY SETS**, choose a slot and hold **OK** to save.
 
 ## Controls
 
@@ -98,13 +98,13 @@ A tall block is a normal step, a flat one is a soft step (ghost note).
 
 | Key | What it does |
 |---|---|
-| **◀ ▶** | choose the step |
-| **▲ ▼** | choose the track |
+| **← →** | choose the step |
+| **↑ ↓** | choose the track |
 | **OK** | step on / off |
 | **hold OK** | start / stop |
-| **◀** from step 1, then **OK** | mute the track |
-| **SHIFT + ▲ / ▼** | drums: step loud / soft. Synth track: change the note of the step |
-| **SHIFT + ◀ / ▶** | tempo −5 / +5 BPM |
+| **←** from step 1, then **OK** | mute the track |
+| **SHIFT + ↑ / ↓** | drums: step loud / soft. Synth track: change the note of the step |
+| **SHIFT + ← / →** | tempo −5 / +5 BPM |
 | **SHIFT + OK** | clear the track |
 
 **Two patterns:** A and B play alone or take turns every bar (A+B). Switch with SHIFT + PLAY or on the SOUND page.
@@ -121,9 +121,9 @@ Play notes live. The screen shows note, waveform, envelope, filter (F) and reson
 | Key | What it does |
 |---|---|
 | **hold OK** | the note sounds as long as you hold it |
-| **▲ ▼** | one semitone up / down. The pitch glides if you keep OK pressed |
-| **◀ ▶** | one octave down / up |
-| **SHIFT + ▲ / ▼** | waveform: sine, square, saw, triangle |
+| **↑ ↓** | one semitone up / down. The pitch glides if you keep OK pressed |
+| **← →** | one octave down / up |
+| **SHIFT + ↑ / ↓** | waveform: sine, square, saw, triangle |
 
 ### BASS
 
@@ -134,12 +134,12 @@ In the row below, a frame is a note, a filled block is an accent and a dot is a 
 
 | Key | What it does |
 |---|---|
-| **◀ ▶** | choose the step. Past the edge you get to the list |
-| **▲ ▼** | change the note |
+| **← →** | choose the step. Past the edge you get to the list |
+| **↑ ↓** | change the note |
 | **OK** | step through note → accent → slide → both → rest |
 | **hold OK** | start / stop |
-| **SHIFT + ▲ / ▼** | accent / slide on and off |
-| **SHIFT + ◀ / ▶** | octave down / up |
+| **SHIFT + ↑ / ↓** | accent / slide on and off |
+| **SHIFT + ← / →** | octave down / up |
 | **SHIFT + OK** | **write a new acid line** |
 
 The list has *New acid line*, *Previous line* (swaps with the last one), *Key* (moves the whole line), wave, cutoff, resonance, env mod, decay, accent, drive,
@@ -149,19 +149,19 @@ level and mute. The bass has its own filter, so the FILTER knob on the other pag
 
 <img src="docs/screens/kit.png" width="512" alt="KIT page">
 
-Shape each drum. **▲ ▼** chooses the drum, **OK** the column, **◀ ▶** changes the value. You hear the drum after every change.
+Shape each drum. **↑ ↓** chooses the drum, **OK** the column, **← →** changes the value. You hear the drum after every change.
 
 | Column | What it does |
 |---|---|
 | **Tune** | −12 to +12 semitones |
 | **Decay** | short to long, 64 is normal |
-| **Sound** | **▶** opens [your WAV samples](#your-own-samples), **◀** goes back to the built-in sound |
+| **Sound** | **→** opens [your WAV samples](#your-own-samples), **←** goes back to the built-in sound |
 
 ### FX
 
 <img src="docs/screens/fx.png" width="512" alt="FX page">
 
-**▲ ▼** chooses, **◀ ▶** changes.
+**↑ ↓** chooses, **← →** changes.
 
 | Effect | What it does |
 |---|---|
@@ -192,7 +192,7 @@ Moves one setting up and down for you. The picture shows one round, the dotted l
 
 <img src="docs/screens/sound.png" width="512" alt="SOUND page">
 
-All general settings. **▲ ▼** chooses, **◀ ▶** changes.
+All general settings. **↑ ↓** chooses, **← →** changes.
 
 | Entry | What it does |
 |---|---|
@@ -232,7 +232,7 @@ Your surroundings join the band. The Flipper listens to infrared remotes and 433
 
 <img src="docs/screens/presets.png" width="512" alt="PRESETS list"> <img src="docs/screens/my_sets.png" width="512" alt="MY SETS list">
 
-**▶** and **◀** switch between the two lists.
+**→** and **←** switch between the two lists.
 
 - **PRESETS:** ten grooves to start from: Techno, Acid, House, Deep House, Hip-Hop, Trap, Dub, Dub Techno, UK Garage, Drum+Bass.
   **OK** loads one, even while the music is playing.
